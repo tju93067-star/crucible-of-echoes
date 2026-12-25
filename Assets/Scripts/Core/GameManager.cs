@@ -19,8 +19,14 @@ namespace CrucibleOfEchoes
         public List<int> DiscoveredWeapons = new List<int>();
         public List<int> DiscoveredRelics = new List<int>();
         public List<int> DefeatedMonsters = new List<int>();
-        public List<string> DefeatedBossCombos = new List<string>();
         public List<int> BossesBeaten = new List<int>();
+        public List<int> MetBosses = new List<int>();  // 见过面的首领，图鉴里先给个名字
+        public List<int> SeenCrests = new List<int>();
+        public List<int> SeenPairs = new List<int>();
+        public List<int> SeenMarks = new List<int>();
+        public List<int> PagesRead = new List<int>();
+        public List<string> CodexFresh = new List<string>(); // 刚点亮、还没看过的格子
+        public int CodexPaid;                        // 已经找史官领过赏的格数
         public List<int> Vows = new List<int>();     // 立在祭坛上的誓约
         public List<int> BestVows = new List<int>(); // 按主角编号，凯旋过的最高度数；-1 是没有
         public List<int> Endings = new List<int>();  // 按主角编号，走过哪几条路（按位记）
@@ -60,7 +66,7 @@ namespace CrucibleOfEchoes
         public readonly HashSet<int> BossesMet = new HashSet<int>();
         public readonly List<(int Stop, int Id)> RunBosses = new List<(int Stop, int Id)>();
         public int RunCinders;
-        /// <summary>这一局在图鉴里试过枪、开过无敌：照常玩，但不给星烬，也不算凯旋。</summary>
+        /// <summary>自动检查用：这一局不给星烬，也不算凯旋。</summary>
         public bool TestRun;
         public float RunElapsedSeconds;
 
@@ -80,7 +86,6 @@ namespace CrucibleOfEchoes
             _ = WeaponCatalog.All;
             _ = RelicCatalog.All;
             _ = MonsterAndBossCatalog.AllMonsters;
-            _ = MonsterAndBossCatalog.AllCombos;
 
             LoadProgress();
         }
@@ -101,7 +106,7 @@ namespace CrucibleOfEchoes
                 return;
 
             if (BossIntro.IsOpen) return; // 亮相时按任意键都是跳过
-            if (TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || Ending.IsOpen || SlashMenu.ClosedFrame == Time.frameCount) return;
+            if (TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || NotePage.IsOpen || Ending.IsOpen || SlashMenu.ClosedFrame == Time.frameCount) return;
 
             if (Keys.Down(KeyCode.Escape))
             {
@@ -122,6 +127,15 @@ namespace CrucibleOfEchoes
                     return;
                 }
                 if (IsInRun || State == AppScreenState.TitleSanctuary) PauseMenu.Instance?.Open();
+            }
+            else if (Keys.Down(KeyCode.M) && IsInRun && !IsPaused && GameHUD.Instance != null)
+            {
+                RoomController here = DungeonGenerator.Instance != null ? DungeonGenerator.Instance.CurrentRoom : null;
+                if (here != null && !here.DoorsLocked)
+                {
+                    GameHUD.Instance.WideMap = !GameHUD.Instance.WideMap;
+                    ProceduralAudioManager.Instance?.PlaySfx("reload_ok", 0.45f, 1.3f);
+                }
             }
             else if (Keys.Down(KeyCode.Tab))
             {
@@ -217,6 +231,7 @@ namespace CrucibleOfEchoes
             RunBosses.Clear();
             BossesMet.Clear();
             Marks.Clear();
+            Camp.Forget();
             GunPairs.Clear();
             RunMemory.Clear();
             Ending.Forget();
@@ -415,23 +430,18 @@ namespace CrucibleOfEchoes
 
         public void RecordWeaponDiscovered(int id)
         {
-            if (!SaveData.DiscoveredWeapons.Contains(id)) SaveData.DiscoveredWeapons.Add(id);
+            Codex.Light(Shelf.Gun, id);
         }
 
         public void RecordRelicDiscovered(int id)
         {
-            if (!SaveData.DiscoveredRelics.Contains(id)) SaveData.DiscoveredRelics.Add(id);
+            Codex.Light(Shelf.Relic, id);
         }
 
-        public void RecordMonsterKill(int id)
+        public void RecordMonsterKill(int id, Vector3 at)
         {
             RunKills++;
-            if (!SaveData.DefeatedMonsters.Contains(id)) SaveData.DefeatedMonsters.Add(id);
-        }
-
-        public void RecordBossComboDefeated(string comboId)
-        {
-            if (!SaveData.DefeatedBossCombos.Contains(comboId)) SaveData.DefeatedBossCombos.Add(comboId);
+            Codex.Light(Shelf.Mob, id, at);
         }
 
         public void SaveProgress()

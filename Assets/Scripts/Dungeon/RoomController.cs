@@ -23,6 +23,15 @@ namespace CrucibleOfEchoes
         public bool SecretRevealed = true;
         public bool PlayerTookDamageInRoom;
 
+        /// <summary>宝箱有埋伏：不要钥匙，打开就关门来怪。</summary>
+        public bool Ambush;
+        /// <summary>精英房给炉印；不给炉印的给宝箱。</summary>
+        public bool GivesFlame;
+        /// <summary>隔壁就是首领：打完留半颗心和一箱弹，不让人空着枪进去。</summary>
+        public bool BossDoor;
+        /// <summary>离起点几间。</summary>
+        public int Steps;
+
         // 四向邻居: 0=北(Up), 1=东(Right), 2=南(Down), 3=西(Left)
         public readonly RoomController[] Neighbors = new RoomController[4];
         public readonly bool[] IsSecretConnection = new bool[4];
@@ -50,7 +59,7 @@ namespace CrucibleOfEchoes
         private int _wavesRemaining;
         private int _aliveEnemiesInWave;
         private bool _isChallengeShrineWave;
-        public BossComboDefinition AssignedBossCombo;
+        public bool Charted; // 星图上照见了，还没走到
 
         /// <summary>这间房里的楼层机关，没有就是空。</summary>
         public FloorRule Rule { get; private set; }
@@ -135,8 +144,9 @@ namespace CrucibleOfEchoes
             {
                 Cleared = true;
                 SpawnRug("rug_vault", WorldCenter);
-                RarityTier rolled = RollChestTier();
-                _props.Add(InteractableProp.CreateChest(this, WorldCenter, rolled, true, true));
+                _props.Add(InteractableProp.CreateChest(this, WorldCenter, RollChestTier(Ambush ? RarityTier.C_Cobalt : RarityTier.D_Ash), !Ambush, !Ambush));
+                if (Ambush) // 四角的红灯是提示：这箱子不要钥匙，但有代价
+                    for (int i = 0; i < 4; i++) AtmosphereController.AddFire(tileRoot, WorldCenter + new Vector3(i % 2 == 0 ? -2.6f : 2.6f, i < 2 ? 1.7f : -1.7f, 0f), new Color(1f, 0.16f, 0.20f), 2.6f, 0.75f);
                 SpawnDestructible(WorldCenter + new Vector3(-3.0f, 1.8f, 0f), false);
                 SpawnDestructible(WorldCenter + new Vector3(3.0f, 1.8f, 0f), false);
             }
@@ -156,7 +166,16 @@ namespace CrucibleOfEchoes
                 Cleared = true;
                 int price = 24 + (int)Chamber * 5;
                 _props.Add(InteractableProp.CreateForgeAnvil(this, WorldCenter, price));
-                _props.Add(InteractableProp.CreateSupply(this, WorldCenter + new Vector3(2.4f, 0f, 0f), SupplySubType.AmmoBox));
+            }
+            else if (Type == RoomType.Camp)
+            {
+                Cleared = true;
+                _props.Add(Camp.Build(this));
+            }
+            else if (Type == RoomType.Archive)
+            {
+                Cleared = true;
+                BuildArchive();
             }
             else if (Type == RoomType.SecretRoom)
             {
@@ -170,6 +189,34 @@ namespace CrucibleOfEchoes
                 gameObject.SetActive(false);
             }
             if (Type == RoomType.TreasureChest || Type == RoomType.MysteryShrine || Type == RoomType.ForgeAnvil || Type == RoomType.StartSanctuary) SpawnCornerPots();
+        }
+
+        /// <summary>书阁：中间一张书台，摊着残页；后面和两边立着书架。</summary>
+        private void BuildArchive()
+        {
+            SpawnRug("rug_vault", WorldCenter);
+            foreach (Vector2 at in new[] { new Vector2(-2.7f, 2.0f), new Vector2(0f, 2.4f), new Vector2(2.7f, 2.0f), new Vector2(-4.4f, -0.6f), new Vector2(4.4f, -0.6f) })
+            {
+                Vector2 p = (Vector2)WorldCenter + at;
+                SpriteRenderer sr = SpriteLoop.Put(transform, "shelf", p, SortingOrders.Prop);
+                Bounds b = sr.bounds;
+                RoomDecor.Shadow(transform, new Vector2(b.center.x, b.min.y + 0.1f), b.size.x);
+                for (float x = b.min.x + 0.3f; x < b.max.x; x += 0.8f) Block(new Vector2(x, b.min.y + 0.4f));
+            }
+            // 同一层有两间书阁时，两张纸不重样
+            int page = OldPages.Pick(Chamber);
+            if (_pageGiven.x == (int)Chamber && _pageGiven.y == page && _pageGiven.z == GameManager.Instance.RunRoute.Count) page ^= 1;
+            _pageGiven = new Vector3Int((int)Chamber, page, GameManager.Instance.RunRoute.Count);
+            _props.Add(InteractableProp.CreateOldPage(this, WorldCenter + new Vector3(0f, -0.2f, 0f), page));
+        }
+
+        private static Vector3Int _pageGiven = new Vector3Int(-1, -1, -1);
+
+        /// <summary>这一格走不过去。</summary>
+        public void Block(Vector2 at)
+        {
+            int x = Mathf.FloorToInt(at.x - _originBottomLeft.x), y = Mathf.FloorToInt(at.y - _originBottomLeft.y);
+            if (x > 0 && y > 0 && x < WidthTiles - 1 && y < HeightTiles - 1) _solidGrid[x, y] = true;
         }
 
         private void SpawnRug(string key, Vector3 pos)
@@ -215,15 +262,15 @@ namespace CrucibleOfEchoes
 
             // 4. 柜台前方整齐陈列6座丝绒带价签售货台（上排4件补给，下排2件高阶神兵与秘宝）
             int depthScale = (int)Chamber * 3;
-            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(-4.5f, 0.25f, 0f), 14 + depthScale / 2, SupplySubType.FullHeart, null, null));
-            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(-1.5f, 0.25f, 0f), 18 + depthScale / 2, SupplySubType.ArmorPlate, null, null));
-            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(1.5f, 0.25f, 0f), 20 + depthScale / 2, SupplySubType.AstralKey, null, null));
-            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(4.5f, 0.25f, 0f), 16 + depthScale / 2, SupplySubType.AmmoBox, null, null));
+            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(-4.5f, 0.25f, 0f), 20 + depthScale / 2, SupplySubType.FullHeart, null, null));
+            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(-1.5f, 0.25f, 0f), 24 + depthScale / 2, SupplySubType.ArmorPlate, null, null));
+            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(1.5f, 0.25f, 0f), 24 + depthScale / 2, SupplySubType.AstralKey, null, null));
+            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(4.5f, 0.25f, 0f), 24 + depthScale / 2, SupplySubType.AmmoBox, null, null));
 
             RarityTier shopTier = (RarityTier)Mathf.Clamp(1 + (int)Chamber / 3, 1, 4);
-            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(-2.4f, -2.15f, 0f), 38 + depthScale, null,
+            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(-2.4f, -2.15f, 0f), 62 + depthScale, null,
                 WeaponCatalog.RollByRarity(shopTier, RarityTier.S_Mythic), null));
-            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(2.4f, -2.15f, 0f), 34 + depthScale, null,
+            _props.Add(InteractableProp.CreateShopStall(this, WorldCenter + new Vector3(2.4f, -2.15f, 0f), 54 + depthScale, null,
                 null, RelicCatalog.RollRelic(shopTier, RarityTier.S_Mythic)));
         }
 
@@ -327,7 +374,7 @@ namespace CrucibleOfEchoes
             });
         }
 
-        public void CheckDestructiblePropHit(Vector2 hitPos, float radius, float dmg)
+        public void CheckDestructiblePropHit(Vector2 hitPos, float radius, float dmg, HashSet<Transform> struck = null)
         {
             if (Rule != null) Rule.Hit(hitPos, radius);
             for (int i = _destructibles.Count - 1; i >= 0; i--)
@@ -352,7 +399,7 @@ namespace CrucibleOfEchoes
                             ProjectileManager.Instance?.DamageEnemiesInRadius(d.Pos, 2.8f, 45f, PayloadEffect.IgniteBurn);
                             RevealSecretWallsNear(d.Pos, 3.8f);
                         }
-                        else if (Random.value < 0.24f)
+                        else if (Random.value < Balance.UrnCoin)
                         {
                             GameManager.Instance?.AddCrucibleShards(1, d.Pos);
                         }
@@ -368,8 +415,8 @@ namespace CrucibleOfEchoes
                 if (p == null) { _props.RemoveAt(i); continue; }
                 if (p.Kind == InteractableKind.TreasureChest && !p.IsOpened)
                 {
-                    if (((Vector2)p.transform.position - hitPos).sqrMagnitude <= (radius + 0.65f) * (radius + 0.65f))
-                        p.DamageBreakableProp(dmg);
+                    if (((Vector2)p.transform.position - hitPos).sqrMagnitude <= (radius + 0.65f) * (radius + 0.65f) && (struck == null || struck.Add(p.transform)))
+                        p.KnockChest(hitPos);
                 }
             }
         }
@@ -453,22 +500,41 @@ namespace CrucibleOfEchoes
             if (Type == RoomType.BossCrucible)
             {
                 HashSet<int> met = GameManager.Instance.BossesMet;
-                var (lead, partner) = MonsterAndBossCatalog.BossesFor(Chamber, met, GameManager.Instance.RunRoute);
-                met.Add(lead);
-                if (partner >= 0)
-                {
-                    met.Add(partner);
-                    AssignedBossCombo = MonsterAndBossCatalog.GetCombo(lead, partner);
-                    BossController.SpawnBossCombination(AssignedBossCombo, this, (int)Chamber);
-                }
-                else BossController.SpawnAlone(MonsterAndBossCatalog.GetBoss(lead), this, (int)Chamber);
+                int who = MonsterAndBossCatalog.BossFor(Chamber, met);
+                met.Add(who);
+                List<int> known = GameManager.Instance.SaveData.MetBosses;
+                if (!known.Contains(who)) known.Add(who);
+                BossController.Spawn(MonsterAndBossCatalog.GetBoss(who), this, (int)Chamber);
             }
             else if (Type == RoomType.Combat || Type == RoomType.EliteArena)
             {
-                _wavesRemaining = Balance.Waves(Type == RoomType.EliteArena);
+                _wavesRemaining = Balance.Waves(Type == RoomType.EliteArena, Chamber);
                 SpawnNextMonsterWave(Type == RoomType.EliteArena);
                 if (Type == RoomType.EliteArena) HeroVoice.Cry(HeroVoice.Cue.Elite);
             }
+        }
+
+        /// <summary>打开（或砸开）有埋伏的宝箱：门落下，来一两波。</summary>
+        public void SpringAmbush()
+        {
+            if (!Ambush) return;
+            Ambush = false;
+            _spareDrop = true;
+            Cleared = false;
+            PlayerTookDamageInRoom = false;
+            _wavesRemaining = (int)Chamber >= 4 ? 2 : 1;
+            LockDoors(true);
+            ProceduralAudioManager.Instance?.PlaySfx("boss_roar", 0.45f, 1.5f);
+            CameraRig2D.Instance?.AddShake(0.22f);
+            StartCoroutine(AmbushCome());
+        }
+
+        private bool _spareDrop;
+
+        private System.Collections.IEnumerator AmbushCome()
+        {
+            yield return new WaitForSeconds(0.7f);
+            SpawnNextMonsterWave(false);
         }
 
         public void TriggerShrineChallengeAmbush()
@@ -489,7 +555,8 @@ namespace CrucibleOfEchoes
             Vector2 playerPos = PlayerController.Instance != null ? (Vector2)PlayerController.Instance.transform.position : (Vector2)WorldCenter;
             var taken = new List<Vector2>();
 
-            foreach (var (def, at) in Squads.Pick(Chamber, Balance.WaveSize(Chamber), HasPits))
+            int more = Type != RoomType.Combat ? 0 : WidthTiles <= 21 ? -1 : WidthTiles >= 27 ? 1 : 0; // 小房间少来一只，大房间多来一只
+            foreach (var (def, at) in Squads.Pick(Chamber, Balance.WaveSize(Chamber) + more, HasPits))
             {
                 Vector2 spawnPos = FindSpawnPoint(playerPos, at, taken);
                 taken.Add(spawnPos);
@@ -692,6 +759,19 @@ namespace CrucibleOfEchoes
         /// <summary>连着多少间没掉过红心，用来保底。</summary>
         private static int _dryRooms;
 
+        /// <summary>炉龙占着上边那面墙，铁闸挪到它身后。</summary>
+        public void TuckTopGate()
+        {
+            foreach (GateDrop g in _doorBarriers) if (g != null && g.transform.position.y > WorldCenter.y + HeightTiles * 0.5f - 2.5f) g.Behind(SortingOrders.ActorBase - 12);
+        }
+
+        /// <summary>喘口气：一箱弹、半颗心。首领门前那间打完给一份，最终首领换段时各给一份。</summary>
+        public void DropBreather(Vector3 at)
+        {
+            _props.Add(InteractableProp.CreateSupply(this, at + Vector3.left * 0.8f, SupplySubType.HalfHeart));
+            _props.Add(InteractableProp.CreateSupply(this, at + Vector3.right * 0.8f, SupplySubType.AmmoBox));
+        }
+
         private void DropHeart(Vector3 at, SupplySubType sub)
         {
             _props.Add(InteractableProp.CreateSupply(this, at, sub));
@@ -718,7 +798,7 @@ namespace CrucibleOfEchoes
             ClearFlourish();
 
             if (!PlayerTookDamageInRoom)
-                GameManager.Instance?.AddCrucibleShards(3, WorldCenter);
+                GameManager.Instance?.AddCrucibleShards(Balance.CleanCoins, WorldCenter);
 
             if (_isChallengeShrineWave)
             {
@@ -732,21 +812,27 @@ namespace CrucibleOfEchoes
             if (hurt != null && Random.value < Balance.HeartChance(hurt.CurrentHalfHearts, hurt.MaxHalfHearts, _dryRooms))
                 DropHeart(WorldCenter + new Vector3(-1.5f, -0.6f, 0f), hurt.CurrentHalfHearts * 3 <= hurt.MaxHalfHearts ? SupplySubType.FullHeart : SupplySubType.HalfHeart);
 
+            if (BossDoor) DropBreather(WorldCenter + Vector3.down * 1.7f);
+
             int cool = PlayerController.Instance != null ? PlayerController.Instance.GetCoolness() : 0;
-            float dropChance = Mathf.Clamp(0.28f + cool * 0.05f, 0.15f, 0.75f);
             if (Type == RoomType.EliteArena)
             {
-                _props.Add(InteractableProp.CreateChest(this, WorldCenter, RollChestTier(RarityTier.C_Cobalt), false, false));
-                _props.Add(InteractableProp.CreateSpiritFlame(this, WorldCenter + new Vector3(2.4f, 0f, 0f)));
+                if (GivesFlame) _props.Add(InteractableProp.CreateSpiritFlame(this, WorldCenter));
+                else // 岔路上的精英：一把钥匙加一样补给，不再送宝箱
+                {
+                    _props.Add(InteractableProp.CreateSupply(this, WorldCenter + new Vector3(-0.7f, 0f, 0f), SupplySubType.AstralKey));
+                    _props.Add(InteractableProp.CreateSupply(this, WorldCenter + new Vector3(0.7f, 0f, 0f), Random.value < 0.5f ? SupplySubType.ArmorPlate : SupplySubType.AmmoBox));
+                    GameManager.Instance?.AddCrucibleShards(6, WorldCenter);
+                }
             }
-            else if (Random.value < dropChance)
+            else if (_spareDrop) _spareDrop = false; // 宝箱本身就是奖励
+            else if (Random.value < Balance.SupplyChance(cool))
             {
                 float r = Random.value;
-                if (r < 0.25f) _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.AstralKey));
+                if (r < 0.34f) _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.AstralKey));
                 else if (r < 0.52f) _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.AmmoBox));
-                else if (r < 0.80f) _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.HalfHeart));
-                else if (r < 0.93f) _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.ArmorPlate));
-                else _props.Add(InteractableProp.CreateChest(this, WorldCenter, RollChestTier(), true, false));
+                else if (r < 0.74f) _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.HalfHeart));
+                else _props.Add(InteractableProp.CreateSupply(this, WorldCenter, SupplySubType.ArmorPlate));
             }
         }
 

@@ -61,9 +61,13 @@ namespace CrucibleOfEchoes
             return g;
         }
 
-        public void Say(string line, float hold = 0f)
+        private bool _asked;
+
+        /// <summary>asked：玩家自己走过去找人说话，关了文字也要说。</summary>
+        public void Say(string line, float hold = 0f, bool asked = false)
         {
-            if (string.IsNullOrEmpty(line) || !ScreenText.On) return;
+            if (string.IsNullOrEmpty(line) || (!ScreenText.On && !asked)) return;
+            _asked = asked;
             line = line.Trim('「', '」');
             // 按宽度折行；标点不放在行首
             var sb = new System.Text.StringBuilder();
@@ -92,7 +96,7 @@ namespace CrucibleOfEchoes
         private void LateUpdate()
         {
             float dt = Mathf.Min(GameFeel.RealDt, 0.05f);
-            if (_hold > 0f && !ScreenText.On) Dismiss();
+            if (_hold > 0f && !ScreenText.On && !_asked) Dismiss();
             if (_hold > 0f)
             {
                 _pop = Mathf.Min(1f, _pop + dt * 6.5f);

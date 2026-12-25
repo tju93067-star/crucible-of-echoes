@@ -89,7 +89,9 @@ namespace CrucibleOfEchoes
         MysteryShrine = 5,
         ForgeAnvil = 6,
         SecretRoom = 7,
-        BossCrucible = 8
+        BossCrucible = 8,
+        Camp = 9,           // 营地：别的主角在这儿歇脚
+        Archive = 10        // 书阁：有人留了一张残页
     }
 
     public enum MonsterArchetype
@@ -263,19 +265,6 @@ namespace CrucibleOfEchoes
         public int SignaturePatternA;
         public int SignaturePatternB;
         public string LoreCn;
-    }
-
-    [Serializable]
-    public class BossComboDefinition
-    {
-        public string ComboId;
-        public int BossAId;
-        public int BossBId;
-        public string ComboTitleCn;
-        public string ComboSubtitleCn;
-        public string ComboMechanicKey; // 联携组合技类型
-        public string FusionEnrageTitleCn;
-        public string DescriptionCn;
     }
 
     [Serializable]

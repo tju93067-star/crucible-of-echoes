@@ -17,7 +17,7 @@ namespace CrucibleOfEchoes
         private struct Trait
         {
             public float Hover, HoverFreq, Hop, Stride, Lean, Weight, Tempo, Fps, Sway;
-            public bool Drops;
+            public bool Drops, Giant;     // Giant：占满半间房，正脸朝外，不挪窝
         }
 
         private static Trait TraitOf(int id)
@@ -35,6 +35,8 @@ namespace CrucibleOfEchoes
                 case 8: return new Trait { Hop = 0.12f, Stride = 5.2f, Lean = 4f, Weight = 1.4f, Tempo = 1.2f, Drops = true };
                 case 9: return new Trait { Hover = 0.14f, HoverFreq = 0.9f, Lean = 9f, Weight = 1.1f, Tempo = 0.9f, Sway = 1.2f };
                 case 10: return new Trait { Hover = 0.10f, HoverFreq = 1f, Lean = 7f, Weight = 0.8f, Tempo = 1f, Fps = 7f };                     // 一格一格地动
+                case 11: return new Trait { Hop = 0.05f, Stride = 3.2f, Lean = 7f, Weight = 1.2f, Tempo = 0.95f, Drops = true };               // 走得稳，披风拖在后面
+                case 12: return new Trait { Weight = 6f, Tempo = 0.8f, Giant = true };
                 default: return new Trait { Hover = 0.40f, HoverFreq = 0.7f, Lean = 3f, Weight = 1.8f, Tempo = 0.9f };
             }
         }
@@ -44,6 +46,8 @@ namespace CrucibleOfEchoes
 
         public float Windup;
         public bool Talking, Rage;
+        /// <summary>炉龙胸口的门开多大，0 到 1。</summary>
+        public float OpenDoor;
         public Color Tint = Color.white;
         /// <summary>0 还没登场，1 站定。</summary>
         public float Entrance { get; private set; }
@@ -138,6 +142,13 @@ namespace CrucibleOfEchoes
             _rig.Release();
         }
 
+        /// <summary>炉龙出招：张一下嘴，身子一沉，门不动。</summary>
+        public void Snarl()
+        {
+            _squash.V += 1.6f;
+            _rig.Snarl();
+        }
+
         public void GoRage()
         {
             Rage = true;
@@ -184,7 +195,7 @@ namespace CrucibleOfEchoes
             float q = _squash.Step(-0.13f * Windup * Windup, 300f, 15f, dt);
             q = Mathf.Clamp(q + (step - 0.5f) * _t.Hop * 0.5f * move, -0.34f, 0.30f);
             float jitter = Windup > 0.5f ? Mathf.Sin(Time.time * 58f) * 0.014f * Windup : 0f;
-            float size = _size.Step(Rage ? 1.14f : 1f, 120f, 11f, dt) * BaseScale;
+            float size = _size.Step(_t.Giant ? (Rage ? 1.15f : 1.12f) : Rage ? 1.14f : 1f, 120f, 11f, dt) * BaseScale;
 
             _spin.localPosition = new Vector3(_shoveX.Step(0f, 260f, 19f, dt) + jitter, FootY + _shoveY.Step(0f, 260f, 19f, dt), 0f);
             _spin.localScale = new Vector3(Mathf.Sign(_face) * Mathf.Max(0.34f, Mathf.Abs(_face)) * size * _grow, size * _grow, 1f);
@@ -194,7 +205,7 @@ namespace CrucibleOfEchoes
             _body.localScale = new Vector3(1f - q * 0.7f, 1f + q, 1f);
 
             float sh = Mathf.Clamp(1f - lift * 0.22f, 0.25f, 1f) * _grow * size;
-            _shadow.localScale = new Vector3(3.3f * sh, 2.5f * sh, 1f);
+            _shadow.localScale = new Vector3((_t.Giant ? 9.5f : 3.3f) * sh, (_t.Giant ? 4.4f : 2.5f) * sh, 1f);
             _shadowSr.color = new Color(1f, 1f, 1f, 0.85f * sh);
 
             Vector2 look = PlayerController.Instance != null ? Vector2.ClampMagnitude(PlayerController.Instance.transform.position - _owner.position, 6f) / 6f : Vector2.zero;
@@ -202,7 +213,7 @@ namespace CrucibleOfEchoes
             _rig.Tick(new PartRig.Frame
             {
                 T = t, Time = _time, Seed = _seed, Walk = _walk, Move = move, Vx = _vel.x * Mathf.Sign(_face), Vy = _vel.y,
-                Windup = Windup, Talking = Talking, Rage = Rage, CanFlip = _canFlip, Look = _look
+                Windup = Windup, Talking = Talking, Rage = Rage, CanFlip = _canFlip, Look = _look, Giant = _t.Giant, Open = OpenDoor
             }, dt);
             if (Rage)
             {
@@ -210,7 +221,8 @@ namespace CrucibleOfEchoes
                 if (_ember <= 0f)
                 {
                     _ember = 0.07f;
-                    ParticleField.Mote((Vector2)_owner.position + new Vector2(Random.Range(-0.9f, 0.9f), Random.Range(-1.3f, 1.2f)), new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(0.9f, 2.0f)), Random.value < 0.5f ? new Color(1f, 0.55f, 0.2f) : _spark, Random.Range(0.05f, 0.11f), 0.7f);
+                    float wide = _t.Giant ? 3.2f : 1f;
+                    ParticleField.Mote((Vector2)_owner.position + new Vector2(Random.Range(-0.9f, 0.9f), Random.Range(-1.3f, 1.2f)) * wide, new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(0.9f, 2.0f)), Random.value < 0.5f ? new Color(1f, 0.55f, 0.2f) : _spark, Random.Range(0.05f, 0.11f), 0.7f);
                 }
             }
         }
@@ -239,7 +251,7 @@ namespace CrucibleOfEchoes
             if (Entrance >= 1f && _grow >= 1f) { _hop = 0f; return; }
             bool was = Entrance < 1f;
             if (Waiting) { _grow = 0f; _hop = 9f; return; }
-            Entrance = Mathf.Min(1f, Entrance + dt * (_t.Drops ? 2.3f : 1.9f));
+            Entrance = Mathf.Min(1f, Entrance + dt * (_t.Giant ? 0.95f : _t.Drops ? 2.3f : 1.9f));
             float e = Entrance;
             if (_t.Drops)
             {

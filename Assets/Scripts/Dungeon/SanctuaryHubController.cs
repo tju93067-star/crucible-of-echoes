@@ -315,7 +315,7 @@ namespace CrucibleOfEchoes
             // 万象宝鉴圣典书台
             CreateHubActor("Lectern_Codex", new Vector2(15.2f, 1.6f),
                 ShotArt.Get("lectern")[0],
-                "《万象宝鉴》黄金书台  [E] 查阅全786项图鉴",
+                "图鉴书台  [E] 翻开图鉴",
                 new Color(1f, 0.88f, 0.34f),
                 false,
                 () => { if (GameHUD.Instance != null) GameHUD.Instance.ShowCodexOverlay = true; });
@@ -332,8 +332,8 @@ namespace CrucibleOfEchoes
 
         private void BuildSouthShootingRangeAndShrineWings()
         {
-            // 西南：木桩试武靶场 + 百器免费试射架
-            CreateWorldSignpost(new Vector3(-11.5f, -6.8f, 0f), "🎯 试武靶场 (自由开火练枪)", new Color(0.95f, 0.82f, 0.42f));
+            // 西南：打木桩的靶场
+            CreateWorldSignpost(new Vector3(-11.5f, -6.8f, 0f), "🎯 靶场 · 打打木桩", new Color(0.95f, 0.82f, 0.42f));
 
             Vector2[] dummyCoords = { new Vector2(-15.4f, -10.4f), new Vector2(-13f, -11f), new Vector2(-10.6f, -10.4f) };
             for (int i = 0; i < dummyCoords.Length; i++)
@@ -348,17 +348,7 @@ namespace CrucibleOfEchoes
                 _dummies.Add(new TrainingDummy { Go = dGo, Sr = sr, Pos = dummyCoords[i] });
             }
 
-            CreateHubActor("Rack_TrialWeapons", new Vector2(-14.8f, -7.6f),
-                ShotArt.Get("rack")[0],
-                "百器试射武器架  [E] 随机抽取传奇神兵在靶场试射！",
-                new Color(1f, 0.78f, 0.28f),
-                false,
-                () =>
-                {
-                    WeaponDefinition trial = WeaponCatalog.RollByRarity(RarityTier.B_Jade, RarityTier.S_Mythic);
-                    PlayerController.Instance?.AcquireWeapon(trial);
-                    VfxManager.Instance?.SpawnFloatingText(new Vector3(-14.8f, -7.0f, 0f), $"试射：{trial.NameCn}!", Color.yellow, 1.1f);
-                });
+            SpawnStaticFurniture("rack", new Vector3(-16.6f, -7.6f, 0f));
 
             // 东南：绯誓挑战神官 & 迷途老兵
             CreateWorldSignpost(new Vector3(11.5f, -6.8f, 0f), "⛩ 绯誓祭坛 · 远征誓约", new Color(1f, 0.45f, 0.62f));
@@ -373,7 +363,7 @@ namespace CrucibleOfEchoes
 
             CreateHubActor("NPC_Veteran", new Vector2(-3.2f, 6.8f),
                 PixelArtFactory.GetHubNpcSprite("veteran", 0),
-                "迷途老兵·铁叔  [E] 讨教双王破绽 & 领取老兵护甲",
+                "迷途老兵·铁叔  [E] 讨教打法 & 领取老兵护甲",
                 new Color(0.65f, 0.88f, 1f),
                 !VeteranArmorBlessing,
                 OpenVeteranDialogue,
@@ -688,7 +678,7 @@ namespace CrucibleOfEchoes
             }
             else
             {
-                storyIntro = $"「已经在下面闯荡 {sd.TotalRuns} 回了吧？记住，打双王组合时先挑威胁大的宰，但留神活下来的那个老怪物会吞噬同伴炉芯暴走！来，看看今天要淬炼哪一项？（当前星烬：{sd.SoulCinders}）」";
+                storyIntro = $"「已经在下面闯荡 {sd.TotalRuns} 回了吧？记住，首领剩一半血就要发怒，那会儿它还藏着一招没使。子弹留到那时候用！来，看看今天要淬炼哪一项？（当前星烬：{sd.SoulCinders}）」";
             }
 
             int costVit = 12 + sd.MetaVitalityLevel * 10;
@@ -759,16 +749,34 @@ namespace CrucibleOfEchoes
             GameHUD.Instance.OpenRpgDialogue("神匠婆婆 · 赤锤", "前代母炉首席铸造师", portrait, storyIntro, choices, "npc_blacksmith");
         }
 
+        /// <summary>图鉴每新点亮这么多格，史官给一枚星烬。</summary>
+        private const int CodexRate = 4;
+
         private void OpenChroniclerDialogue()
         {
             Sprite portrait = PixelArtFactory.GetHubNpcSprite("chronicler", 0);
             string chapterText = LoreAndClassesDatabase.WorldLoreChapters[_chroniclerChapter % LoreAndClassesDatabase.WorldLoreChapters.Length];
             var sd = GameManager.Instance.SaveData;
 
-            string statsNote = $"\n<color=#9A8FB0>【批注】百器 {sd.DiscoveredWeapons.Count}/320 · 秘宝 {sd.DiscoveredRelics.Count}/280 · 孽物 {sd.DefeatedMonsters.Count}/120 · 双王 {sd.DefeatedBossCombos.Count}/66</color>";
+            int lit = Codex.CountAll, due = (lit - sd.CodexPaid) / CodexRate;
+            string statsNote = $"\n<color=#9A8FB0>【批注】图鉴点亮 {lit} / {Codex.TotalAll}。每新添 {CodexRate} 格，换 1 枚星烬。</color>";
 
             var choices = new List<DialogueChoiceOption>
             {
+                new DialogueChoiceOption
+                {
+                    Label = due > 0 ? $"交上新点亮的图鉴（领 {due} 枚星烬）" : $"再点亮 {CodexRate - (lit - sd.CodexPaid) % CodexRate} 格，就能来领赏",
+                    ButtonTint = due > 0 ? CrucibleUIBuilder.EmberFill : CrucibleUIBuilder.SlateTrim,
+                    OnSelect = () =>
+                    {
+                        if (due <= 0) return;
+                        sd.CodexPaid += due * CodexRate;
+                        sd.SoulCinders += due;
+                        GameManager.Instance.SaveProgress();
+                        ProceduralAudioManager.Instance?.PlaySfx("chest_open", 0.85f);
+                        OpenChroniclerDialogue();
+                    }
+                },
                 new DialogueChoiceOption
                 {
                     Label = "请史官诵读下一卷《万象创世纪事》",
@@ -782,7 +790,7 @@ namespace CrucibleOfEchoes
                 StoryChoice("npc_chronicler", "盲眼史官 · 司马烬", "裂界纪年守卷人", OpenChroniclerDialogue),
                 new DialogueChoiceOption
                 {
-                    Label = "翻阅《万象宝鉴》全图鉴画廊",
+                    Label = "翻开图鉴",
                     ButtonTint = CrucibleUIBuilder.EmberFill,
                     OnSelect = () =>
                     {
@@ -837,7 +845,7 @@ namespace CrucibleOfEchoes
                 OnSelect = () =>
                 {
                     GameHUD.Instance.OpenRpgDialogue("墨商 · 万宝掌柜", "万宝行商会首", portrait,
-                        "「嘘——小声点！第1、2、3、5层的双王Boss倒下后，祭坛旁边都会裂开一道紫色暗门。只要手头留着1把灵钥钻进去，就能潜入【沉渣暗渠】【禁断碑林】【发条鼠王窟】和【虚空星砧】四大秘密宝库！」",
+                        "「嘘——小声点！第1、2、3、5层的首领倒下后，祭坛旁边都会裂开一道紫色暗门。只要手头留着1把灵钥钻进去，就能潜入【沉渣暗渠】【禁断碑林】【发条鼠王窟】和【虚空星砧】四大秘密宝库！」",
                         new List<DialogueChoiceOption>
                         {
                             new DialogueChoiceOption { Label = "多谢掌柜指点！", ButtonTint = CrucibleUIBuilder.EmeraldFill, OnSelect = () => GameHUD.Instance.CloseDialogue() }
@@ -895,7 +903,7 @@ namespace CrucibleOfEchoes
             }
             else
             {
-                msg = "「护甲片给你扣紧啦！要是想先热热身，西南角有我扎的三个草靶木人桩，武器架上还能随便挑神兵试手感；准备妥当了，往北直走上楼梯就行！」";
+                msg = "「护甲片给你扣紧啦！要是想先热热身，西南角有我扎的三个木人桩，随便打。别的枪？那得自己下去找。准备妥当了，往北直走上楼梯就行！」";
             }
 
             GameHUD.Instance.OpenRpgDialogue("迷途老兵 · 铁叔", "初代拾烬远征队长", portrait, msg,

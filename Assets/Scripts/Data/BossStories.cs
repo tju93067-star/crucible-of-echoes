@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CrucibleOfEchoes
 {
-    /// <summary>十二司炉的台词。每位首领对五位主角各有一句，主角也各有一句回答；吞噬觉醒和倒下时另有话说。</summary>
+    /// <summary>首领的台词。每位对五位主角各有一句，主角也各有一句回答；发怒和倒下时另有话说。12、13 是最终首领的后两段。</summary>
     public class BossStory
     {
         public string Intro, Rage, Death;
@@ -32,7 +32,7 @@ namespace CrucibleOfEchoes
             [1] = new BossStory // 凛音：声带冻住的歌伶
             {
                 Intro = "嘘……台下安静，我才唱得出声。",
-                Rage = "少了一个声部。那我唱两个人的。",
+                Rage = "你还没走？那这一段，我唱给你一个人。",
                 Death = "……原来，还能唱出声。",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -60,7 +60,7 @@ namespace CrucibleOfEchoes
             [3] = new BossStory // 维奥：非要全世界按他的拍子走
             {
                 Intro = "全体起立！要死，也请死在正拍上。",
-                Rage = "独奏？很好。全场只看我一个人！",
+                Rage = "谁准你抢拍的？从头来，快一倍！",
                 Death = "散场了……怎么没有掌声？",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -74,7 +74,7 @@ namespace CrucibleOfEchoes
             [4] = new BossStory // 阿尔法：只认指令的北极机神
             {
                 Intro = "侦测到杂波。清除。",
-                Rage = "另一极信号丢失。全部磁场，归我。",
+                Rage = "损伤过半。指令变更：不留余地。",
                 Death = "指针……终于不指着北了。",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -88,7 +88,7 @@ namespace CrucibleOfEchoes
             [5] = new BossStory // 欧米伽：袍子里没有脸
             {
                 Intro = "我看过你的结局。它很小，很暗。",
-                Rage = "他也成了我的一颗星。你看，多亮。",
+                Rage = "你也来做我的一颗星吧。你看，多亮。",
                 Death = "原来黑暗里……一直有人点灯。",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -102,7 +102,7 @@ namespace CrucibleOfEchoes
             [6] = new BossStory // 孢皇摩罗：以为自己在收留病人
             {
                 Intro = "孩子，吸一口气吧。从此你就不孤单了。",
-                Rage = "他的身体，也会长出新的花。",
+                Rage = "疼吗？疼的地方，会长出新的花。",
                 Death = "别踩……那些小的。它们怕疼。",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -116,7 +116,7 @@ namespace CrucibleOfEchoes
             [7] = new BossStory // 铁厨饕叔：当年那三千份干粮，是他偷偷订的
             {
                 Intro = "来得正好！锅开了，就差一味料！",
-                Rage = "一个人的饭也得吃完，不许剩！",
+                Rage = "上硬菜！端上来就得吃完，不许剩！",
                 Death = "那三千份干粮……他们吃上了吗？",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -130,7 +130,7 @@ namespace CrucibleOfEchoes
             [8] = new BossStory // 吉尔伽：捡了司炉的位子坐上去的老鼠
             {
                 Intro = "谁准你踩本大王的金币！一枚一枚数过的！",
-                Rage = "他那份归我了！全归我了！",
+                Rage = "这是我的！那也是我的！你的命，也归我！",
                 Death = "发条……谁来……再替我拧一圈……",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -144,7 +144,7 @@ namespace CrucibleOfEchoes
             [9] = new BossStory // 绯碑修罗：蒙着眼的审判长，给所有人定过罪
             {
                 Intro = "报上名来。罪名，我替你写好了。",
-                Rage = "同谋已伏法。下一个，是你。",
+                Rage = "拒捕，罪加一等。加急宣判！",
                 Death = "第十三块碑……刻我的名字。",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -158,7 +158,7 @@ namespace CrucibleOfEchoes
             [10] = new BossStory // 逆晷公爵：住在过去里不肯出来
             {
                 Intro = "你迟到了。或者说，你早到了三次。",
-                Rage = "他的时间停了。正好，借我用用。",
+                Rage = "我不认这一刻。倒回去，重来！",
                 Death = "啊……原来现在，是这个时刻。",
                 ToHero = new Dictionary<int, (string, string)>
                 {
@@ -169,9 +169,29 @@ namespace CrucibleOfEchoes
                     [5] = ("一百零七年，对我只是一声滴答。", "对本机，是四万零一十二次敲门。")
                 }
             },
-            [11] = new BossStory // 无铭母炉心：门里的人
+            [11] = new BossStory // 司炉长：点火的人
             {
-                Intro = "……冷。……外面，是谁？",
+                Intro = "一百零七年，没人走到过这扇门。你走错路了。",
+                Rage = "名单还没念完。都站好！",
+                Death = "火……还不够旺。那就，把我也添进去。",
+                ToHero = new Dictionary<int, (string, string)>
+                {
+                    [0] = ("学徒，你师父是自己走进去的。我只管关门。", "他敲了一夜。你听见了，你说是故障。"),
+                    [1] = ("数字是你算的。我只是照着数字，点了火。", "所以我来了。这笔账，我算错了三千六百一十二次。"),
+                    [2] = ("首席，那晚你弹得真好。全城都没醒。", "我知道。所以今晚，我来叫醒他们。"),
+                    [4] = ("大夫，病人都在里面，一个也没跑。你该谢我。", "病人不是柴。把门打开。"),
+                    [5] = ("守门的，谁准你离岗的？", "本机准的。请让开。")
+                }
+            },
+            [12] = new BossStory // 炉龙：他把自己添进了炉膛
+            {
+                Intro = "炉子就是我。我就是炉子。",
+                Rage = "烧！城里的灯，不许灭！",
+                Death = "门……别开门……我不敢看他们……"
+            },
+            [13] = new BossStory // 炉心：门里的人
+            {
+                Intro = "……外面，是谁？……还有人吗？",
                 Rage = "……别吵醒他们。……他们刚睡着。",
                 Death = "……门，开了吗？",
                 ToHero = new Dictionary<int, (string, string)>

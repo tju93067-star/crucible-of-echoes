@@ -425,7 +425,7 @@ namespace CrucibleOfEchoes
                 p.Over.transform.position = p.At + Vector2.up * (1.18f * up);
                 p.Over.color = new Color(1f, 1f, 1f, 0.9f * Mathf.Clamp01(up * 1.5f));
                 if (!p.Hot && u > 0.05f) { p.Hot = true; ProjectileManager.Instance?.DamageEnemiesInRadius(p.At, 1.0f, 26f * Might, PayloadEffect.IgniteBurn); }
-                if (!p.Bit && u < 0.8f && hero != null && !hero.IsInvulnerable && ((Vector2)hero.transform.position + Vector2.down * 0.3f - p.At).sqrMagnitude < 0.62f * 0.62f) { p.Bit = true; hero.TakeHazardTouch(); }
+                if (!p.Bit && u < 0.8f && hero != null && !hero.IsInvulnerable && ((Vector2)hero.transform.position + Vector2.down * 0.3f - p.At).sqrMagnitude < 0.62f * 0.62f) { p.Bit = true; hero.TakeHazardTouch("蒸汽阀"); }
             }
             if (p.Clock >= VentLoop) p.Clock -= VentLoop;
         }

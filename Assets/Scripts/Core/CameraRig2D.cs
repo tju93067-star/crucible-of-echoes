@@ -27,6 +27,9 @@ namespace CrucibleOfEchoes
         public void Focus(Vector2? at, float ortho = 0f) { _focus = at; _focusOrtho = ortho; }
 
         private float _targetOrthoSize = 6.8f;
+        /// <summary>炉龙那一段：拉远，镜头基本钉在房间中央，龙头和脚下都看得见。</summary>
+        public static bool Wide;
+        private float Ortho => Wide ? 9.7f : _targetOrthoSize;
 
         private void Awake()
         {
@@ -85,7 +88,7 @@ namespace CrucibleOfEchoes
             RoomController room = DungeonGenerator.Instance != null ? DungeonGenerator.Instance.CurrentRoom : null;
             if (room == null || GameManager.Instance.State == GameManager.AppScreenState.TitleSanctuary) return want;
             const float margin = 2.0f;
-            float h = _targetOrthoSize, w = h * _cam.aspect;
+            float h = Ortho, w = h * _cam.aspect;
             float dx = Mathf.Max(0f, room.WidthTiles * 0.5f + margin - w), dy = Mathf.Max(0f, room.HeightTiles * 0.5f + margin - h);
             want.x = Mathf.Clamp(want.x, _roomAnchor.x - dx, _roomAnchor.x + dx);
             want.y = Mathf.Clamp(want.y, _roomAnchor.y - dy, _roomAnchor.y + dy);
@@ -98,7 +101,7 @@ namespace CrucibleOfEchoes
             float udt = Mathf.Min(GameFeel.RealDt, 0.05f);
             if (!_hasBase) { _base = transform.position; _hasBase = true; }
 
-            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, _focus.HasValue ? _focusOrtho : _targetOrthoSize, 1f - Mathf.Exp(-6f * GameFeel.RealDt));
+            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, _focus.HasValue ? _focusOrtho : Ortho, 1f - Mathf.Exp(-6f * GameFeel.RealDt));
 
             Vector3 target = _roomAnchor;
             if (PlayerController.Instance != null && GameManager.Instance != null &&
@@ -119,7 +122,7 @@ namespace CrucibleOfEchoes
                 bool freeFollow = GameManager.Instance.State == GameManager.AppScreenState.TitleSanctuary ||
                                   (DungeonGenerator.Instance != null && DungeonGenerator.Instance.IsPlayerInCorridor);
                 bool boss = !freeFollow && BossController.ActiveBosses.Count > 0; // 首领战镜头靠向房间中央，双方都看得见
-                target = freeFollow ? (p + aimOffset * 0.55f) : (boss ? Vector3.Lerp(p + aimOffset * 0.6f, _roomAnchor + Vector3.up * 0.7f, 0.66f) : Vector3.Lerp(p + aimOffset, _roomAnchor, 0.20f));
+                target = freeFollow ? (p + aimOffset * 0.55f) : (boss ? Vector3.Lerp(p + aimOffset * 0.6f, _roomAnchor + Vector3.up * (Wide ? 1.25f : 0.7f), Wide ? 0.88f : 0.66f) : Vector3.Lerp(p + aimOffset, _roomAnchor, 0.20f));
                 if (!freeFollow) target = Frame(target);
             }
 

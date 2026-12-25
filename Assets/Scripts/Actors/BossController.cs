@@ -4,16 +4,14 @@ using UnityEngine;
 namespace CrucibleOfEchoes
 {
     /// <summary>
-    /// 双王/三王宿命组合Boss控制器与联携合击技系统（66种双Boss组合 + 二阶段吞噬融合狂暴 + 无伤镇魂勋章判定）。
+    /// 首领：每层一位，单独守关。剩一半血时发怒，出手更快，多出一招只在发怒后才用的。
     /// </summary>
     public class BossController : MonoBehaviour
     {
         public static readonly List<BossController> ActiveBosses = new List<BossController>();
 
         public BossDefinition Definition;
-        public BossComboDefinition ActiveCombo;
         public RoomController ArenaRoom;
-        public BossController PartnerBoss;
 
         public float CurrentHp;
         public float MaxHp;
@@ -23,112 +21,83 @@ namespace CrucibleOfEchoes
         private BossRig _rig;
         private SpeechBubble _bubble;
         public BossRig Rig => _rig;
-        private LineRenderer _tetherLine;
+        /// <summary>最终首领才有：三段战斗交给它安排。</summary>
+        public LastBoss Finale { get; private set; }
+        /// <summary>记战绩、记仇、点图鉴用的编号；最终首领换了几段都算同一位。</summary>
+        public int Id => LastBoss.Root(Definition.Id);
         private float _patternTimer;
         private int _patternStep;
         private float _spiralAngle;
-        private float _comboSkillTimer = 5.0f;
         private float _burnTimer;
         private float _chillTimer;
         private Vector2 _moveGoal;
         private float _repositionTimer;
-        private float _ultTimer;
+        private float _ultTimer, _moveTimer;
+        private readonly List<int> _moves = new List<int>();
 
-        public static void SpawnBossCombination(BossComboDefinition combo, RoomController room, int chamberDepth)
+        /// <summary>首领登场，亮相完开打。</summary>
+        public static BossController Spawn(BossDefinition def, RoomController room, int depth)
         {
-            BossDefinition defA = MonsterAndBossCatalog.GetBoss(combo.BossAId);
-            BossDefinition defB = MonsterAndBossCatalog.GetBoss(combo.BossBId);
-
-            Vector3 center = room.WorldCenter;
-            BossController bA = CreateSingleBoss(defA, combo, room, center + new Vector3(-3.8f, 1.8f, 0f), chamberDepth, true);
-            BossController bB = CreateSingleBoss(defB, combo, room, center + new Vector3(3.8f, 1.8f, 0f), chamberDepth, false);
-            bA.PartnerBoss = bB;
-            bB.PartnerBoss = bA;
-
-            BossIntro.Play(combo);
-
-            if (ProceduralAudioManager.Instance != null)
-            {
-                ProceduralAudioManager.Instance.PlaySfx("boss_roar", 0.9f);
-            }
-        }
-
-        /// <summary>单独出场：血更厚，剩一半血时自己发怒。</summary>
-        public static void SpawnAlone(BossDefinition def, RoomController room, int depth)
-        {
-            BossController b = CreateSingleBoss(def, null, room, room.WorldCenter + new Vector3(0f, 2.2f, 0f), depth, true);
-            b._alone = true;
-            b.MaxHp = b.CurrentHp = Mathf.Round(b.MaxHp * 1.55f);
-            b._ultTimer = 5f;
-            BossIntro.Play(null);
+            var go = new GameObject($"Boss_{def.NameCn}");
+            go.transform.position = room.WorldCenter + new Vector3(0f, 2.2f, 0f);
+            BossController b = go.AddComponent<BossController>();
+            b.Setup(def, room, depth);
+            BossIntro.Play();
             ProceduralAudioManager.Instance?.PlaySfx("boss_roar", 0.9f);
+            return b;
         }
 
-        private bool _alone;
-
-        private static BossController CreateSingleBoss(BossDefinition def, BossComboDefinition combo, RoomController room, Vector3 pos, int depth, bool isPrimaryLeader)
-        {
-            GameObject go = new GameObject($"Boss_{def.NameCn}");
-            go.transform.position = pos;
-            BossController bc = go.AddComponent<BossController>();
-            bc.Setup(def, combo, room, depth, isPrimaryLeader);
-            return bc;
-        }
-
-        private void Setup(BossDefinition def, BossComboDefinition combo, RoomController room, int depth, bool isLeader)
+        private void Setup(BossDefinition def, RoomController room, int depth)
         {
             Definition = def;
-            ActiveCombo = combo;
             ArenaRoom = room;
-
-            // 双王同台时单只血量适度精调，使总体战斗节奏爽快紧凑（约等于单巨型Boss的1.45倍总血量）
-            MaxHp = Mathf.Round(def.BaseHp * Balance.BossHp(depth));
-            CurrentHp = MaxHp;
-
+            MaxHp = CurrentHp = Mathf.Round(def.BaseHp * Balance.BossHp(depth) * Alone);
             _rig = BossRig.Attach(transform, def, SortingOrders.ActorBase + 3);
             _bubble = SpeechBubble.Create(transform, 2.0f, SortingOrders.Projectile - 5);
-
-            if (isLeader && combo != null && combo.ComboMechanicKey == "tether_beam")
-            {
-                _tetherLine = gameObject.AddComponent<LineRenderer>();
-                _tetherLine.useWorldSpace = true;
-                _tetherLine.positionCount = 2;
-                _tetherLine.startWidth = 0.18f;
-                _tetherLine.endWidth = 0.18f;
-                if (VfxManager.Instance != null)
-                    _tetherLine.sharedMaterial = VfxManager.Instance.GetLineMaterial();
-                _tetherLine.sortingOrder = SortingOrders.BeamAndVfx;
-            }
-
-            _patternTimer = isLeader ? 1.2f : 2.0f;
-            _ultTimer = isLeader ? 7f : 13f;
+            _patternTimer = 1.2f;
+            _ultTimer = 9f;
+            _moveTimer = 3f;
             _moveGoal = transform.position;
             ActiveBosses.Add(this);
+            if (def.Id != LastBoss.BossId) return;
+            Finale = gameObject.AddComponent<LastBoss>();
+            Finale.Begin(this, MaxHp);
         }
+
+        /// <summary>一位首领扛一整关，血量在原来的基础上乘这个数。</summary>
+        private const float Alone = 1.55f;
 
         private void OnDestroy()
         {
             ActiveBosses.Remove(this);
         }
 
-        public void AbsorbFallenPartner(BossDefinition fallen)
+        /// <summary>换上 Definition 指的那副身子。</summary>
+        public void Embody() => _rig = BossRig.Attach(transform, Definition, SortingOrders.ActorBase + 3);
+
+        /// <summary>子弹或爆炸碰没碰到它。</summary>
+        public bool Touched(Vector2 p, float r)
+        {
+            if (Finale != null) return Finale.Touched(p, r);
+            float a = r + 1.05f;
+            return (p - (Vector2)transform.position).sqrMagnitude <= a * a;
+        }
+
+        public void Enrage() => Rage();
+
+        /// <summary>剩一半血：发怒。</summary>
+        private void Rage()
         {
             if (IsDead || IsEnragedFusion) return;
             IsEnragedFusion = true;
-            float heal = _alone ? 0f : MaxHp * 0.28f;
-            if (!_alone) MaxHp *= 1.25f;
-            CurrentHp = Mathf.Min(MaxHp, CurrentHp + heal);
+            _moves.Clear();
+            _moves.Add(BossUltimate.SmallMoves - 1); // 发怒后头一招就亮新的
             _rig.GoRage();
             Say(BossStories.Find(Definition.Id)?.Rage, 1.6f);
             CameraRig2D.Instance?.AddShake(0.3f);
-
-            if (VfxManager.Instance != null)
-            {
-                VfxManager.Instance.SpawnShockwave(transform.position, 0.4f, 5.5f, new Color(1f, 0.3f, 0.4f), 0.45f, 0.22f);
-                GameHUD.Instance?.ShowBanner(ActiveCombo != null ? $"吞噬觉醒 · {ActiveCombo.FusionEnrageTitleCn}" : $"{Definition.NameCn} 发怒了", new Color(1f, 0.8f, 0.25f));
-            }
-            if (ProceduralAudioManager.Instance != null)
-                ProceduralAudioManager.Instance.PlaySfx("boss_roar", 1f, 0.88f);
+            VfxManager.Instance?.SpawnShockwave(transform.position, 0.4f, 5.5f, new Color(1f, 0.3f, 0.4f), 0.45f, 0.22f);
+            GameHUD.Instance?.ShowBanner($"{Definition.NameCn} 发怒了", new Color(1f, 0.8f, 0.25f));
+            ProceduralAudioManager.Instance?.PlaySfx("boss_roar", 1f, 0.88f);
         }
 
         private void Update()
@@ -148,25 +117,35 @@ namespace CrucibleOfEchoes
             {
                 _burnTimer -= dt;
                 CurrentHp -= 10f * dt;
-                if (CurrentHp <= 0f) { Die(); return; }
+                if (CurrentHp <= 0f) { Fall(); return; }
             }
             if (_chillTimer > 0f) _chillTimer -= dt;
 
             PlayerController player = PlayerController.Instance;
             if (player == null) return;
 
+            if (Finale != null) { Finale.Tick(dt, _chillTimer > 0f); return; }
+
             float chillMult = _chillTimer > 0f ? 0.65f : 1f;
             float enrageMult = IsEnragedFusion ? 1.32f : 1f;
 
-            // 招牌绝招：出招时站定不动，搭档放慢普通弹幕，场上读得清
-            bool casting = BossUltimate.Running && BossUltimate.Current.gameObject == gameObject;
-            if (casting) { _rig.Windup = 0.8f; _patternTimer = Mathf.Max(_patternTimer, 0.9f); TickTether(player); return; }
-            if (!BossUltimate.Running && _rig.Landed)
+            if (!IsEnragedFusion && CurrentHp < MaxHp * 0.5f) Rage();
+
+            // 招牌绝招：出招时站定不动，场上读得清
+            if (_rig.Landed) _ultTimer -= dt;
+            if (BossUltimate.Running)
             {
-                _ultTimer -= dt;
-                if (_ultTimer <= 0f && BossUltimate.Begin(this)) { _ultTimer = IsEnragedFusion ? 9f : 13f; return; }
+                bool big = !BossUltimate.Minor;
+                _patternTimer = Mathf.Max(_patternTimer, big ? 0.9f : 0.7f);
+                _rig.Windup = big ? 0.8f : 0.35f;
+                if (big || BossUltimate.Current.Hold) return;
             }
-            else _ultTimer = Mathf.Max(_ultTimer, 3f); // 两位的绝招至少隔开三秒
+            else if (_rig.Landed)
+            {
+                _moveTimer -= dt;
+                if (_ultTimer <= 0f && BossUltimate.Begin(this)) { _ultTimer = IsEnragedFusion ? 15f : 20f; _moveTimer = 2.4f; return; }
+                if (_moveTimer <= 0f && _ultTimer > 1f && BossUltimate.Begin(this, NextMove())) _moveTimer = IsEnragedFusion ? 2.2f : 3.2f;
+            }
 
             // Boss机动走位
             _repositionTimer -= dt;
@@ -185,10 +164,8 @@ namespace CrucibleOfEchoes
                     transform.position = myPos + step;
             }
 
-            TickTether(player);
-
             // 主弹幕循环
-            _patternTimer -= dt * chillMult * enrageMult * (BossUltimate.Running ? 0.45f : 1f);
+            _patternTimer -= dt * chillMult * enrageMult;
             if (_patternTimer <= 0f)
             {
                 _patternStep++;
@@ -197,46 +174,15 @@ namespace CrucibleOfEchoes
                 _rig.Release(((Vector2)(player.transform.position - transform.position)).normalized);
                 _patternTimer = IsEnragedFusion ? 1.05f : 1.45f;
             }
-
-            if (_alone && !IsEnragedFusion && CurrentHp < MaxHp * 0.5f) AbsorbFallenPartner(null);
-
-            // 双王同步合击技
-            if (PartnerBoss != null && !PartnerBoss.IsDead && !BossUltimate.Running)
-            {
-                _comboSkillTimer -= dt;
-                if (_comboSkillTimer <= 0f)
-                {
-                    _comboSkillTimer = 6.2f;
-                    ExecutePartnerComboSkill(player.transform.position);
-                }
-            }
         }
 
-        /// <summary>双王连接磁暴锁链切割束 (tether_beam 联携技)</summary>
-        private void TickTether(PlayerController player)
+        /// <summary>小招轮着来，摸完一轮才重复；第三招发怒后才放进袋子。</summary>
+        private int NextMove()
         {
-            if (_tetherLine != null)
-            {
-                if (PartnerBoss != null && !PartnerBoss.IsDead)
-                {
-                    _tetherLine.enabled = true;
-                    Color tc = Color.Lerp(Definition.PrimaryColor, PartnerBoss.Definition.SecondaryColor, Mathf.PingPong(Time.time * 4f, 1f));
-                    _tetherLine.startColor = tc;
-                    _tetherLine.endColor = tc;
-                    _tetherLine.SetPosition(0, transform.position);
-                    _tetherLine.SetPosition(1, PartnerBoss.transform.position);
-
-                    if (!player.IsInvulnerable && DistancePointToSegment(player.transform.position, transform.position, PartnerBoss.transform.position) < 0.36f)
-                    {
-                        RunMemory.Hurt();
-                        player.TakeDamage(1);
-                    }
-                }
-                else
-                {
-                    _tetherLine.enabled = false;
-                }
-            }
+            if (_moves.Count == 0) for (int i = 0; i < (IsEnragedFusion ? BossUltimate.SmallMoves : BossUltimate.SmallMoves - 1); i++) _moves.Add(i);
+            int k = Random.Range(0, _moves.Count), m = _moves[k];
+            _moves.RemoveAt(k);
+            return m;
         }
 
         private void ExecuteBossPattern(int patId, Vector2 playerPos)
@@ -308,56 +254,8 @@ namespace CrucibleOfEchoes
             }
         }
 
-        private void ExecutePartnerComboSkill(Vector2 playerPos)
-        {
-            if (ProjectileManager.Instance == null || ActiveCombo == null) return;
-            Vector2 myPos = transform.position;
-
-            switch (ActiveCombo.ComboMechanicKey)
-            {
-                case "gravity_vortex":
-                    if (PlayerController.Instance != null && ArenaRoom != null)
-                        PlayerController.Instance.ApplyExternalPush(((Vector2)ArenaRoom.WorldCenter - playerPos).normalized * 3.2f);
-                    ExecuteBossPattern(0, playerPos);
-                    break;
-
-                case "mirror_dash":
-                    if (ArenaRoom != null)
-                    {
-                        Vector2 across = (Vector2)ArenaRoom.WorldCenter - (myPos - (Vector2)ArenaRoom.WorldCenter);
-                        if (!ArenaRoom.IsWallAtWorld(across))
-                        {
-                            if (VfxManager.Instance != null)
-                                VfxManager.Instance.SpawnBeam(myPos, across, Definition.SecondaryColor, 0.22f, 0.3f);
-                            transform.position = across;
-                        }
-                    }
-                    ExecuteBossPattern(1, playerPos);
-                    break;
-
-                case "harmonic_echo":
-                    Vector2 mid = (myPos + (Vector2)PartnerBoss.transform.position) * 0.5f;
-                    if (VfxManager.Instance != null)
-                        VfxManager.Instance.SpawnShockwave(mid, 0.2f, 3.2f, Color.yellow, 0.35f);
-                    for (int i = 0; i < 12; i++)
-                    {
-                        float r = (i * 30f) * Mathf.Deg2Rad;
-                        ProjectileManager.Instance.SpawnEnemyProjectile(mid, new Vector2(Mathf.Cos(r), Mathf.Sin(r)), 7.4f, Definition.SecondaryColor, look: (int)Definition.AffinityFamily);
-                    }
-                    break;
-
-                case "summon_ritual":
-                    if (!CallHelpers()) ExecuteBossPattern(2, playerPos);
-                    break;
-
-                default: // crossfire_nova
-                    ExecuteBossPattern(2, playerPos);
-                    break;
-            }
-        }
-
         /// <summary>叫来两个手下，场上已经有人帮忙时不再叫。</summary>
-        private bool CallHelpers()
+        public bool CallHelpers()
         {
             if (ArenaRoom == null || EnemyController.ActiveEnemies.Count > 0) return false;
             var pool = new List<MonsterDefinition>();
@@ -388,6 +286,9 @@ namespace CrucibleOfEchoes
         {
             if (IsDead) return;
             damage *= Difficulty.Damage * (_chillTimer > 0f ? Marks.ChilledBoss : 1f);
+            bool open = Finale != null && Finale.Exposed;
+            if (Finale != null) damage *= Finale.Taken;
+            if (damage <= 0f) return;
             if (payload == PayloadEffect.IgniteBurn) _burnTimer = 3f;
             if (payload == PayloadEffect.FrostChill) _chillTimer = 2.5f;
 
@@ -404,16 +305,22 @@ namespace CrucibleOfEchoes
             {
                 VfxManager.Instance.SpawnFloatingText(transform.position + Vector3.up * 0.8f,
                     crit ? $"{damage:F0}!" : $"{damage:F0}",
-                    crit ? new Color(1f, 0.88f, 0.25f) : Color.white, crit ? 1.25f : 0.95f, 0.5f);
+                    open ? new Color(1f, 0.62f, 0.22f) : crit ? new Color(1f, 0.88f, 0.25f) : Color.white, (crit ? 1.25f : 0.95f) * (open ? 1.15f : 1f), 0.5f);
             }
 
             if (CurrentHp <= 0f)
-                Die();
+                Fall();
         }
 
         public void Say(string line, float hold)
         {
             if (!string.IsNullOrEmpty(line)) _bubble.Say(line, hold);
+        }
+
+        /// <summary>血打空了：最终首领先看还有没有下一段。</summary>
+        private void Fall()
+        {
+            if (Finale == null || !Finale.Next()) Die();
         }
 
         private void Die()
@@ -445,20 +352,11 @@ namespace CrucibleOfEchoes
             {
                 GameManager.Instance.AddCrucibleShards(Random.Range(18, 30), transform.position);
                 GameManager.Instance.AddSoulCinders(Random.Range(6, 12));
-                GameManager.Instance.RunBosses.Add((GameManager.Instance.RunRoute.Count - 1, Definition.Id));
-                if (!GameManager.Instance.TestRun && !GameManager.Instance.SaveData.BossesBeaten.Contains(Definition.Id)) GameManager.Instance.SaveData.BossesBeaten.Add(Definition.Id);
-                if (ActiveCombo != null)
-                    GameManager.Instance.RecordBossComboDefeated(ActiveCombo.ComboId);
+                GameManager.Instance.RunBosses.Add((GameManager.Instance.RunRoute.Count - 1, Id));
+                Codex.Light(Shelf.Boss, Id, transform.position);
             }
 
-            // 如果同伴Boss尚在，同伴立即吸收此Boss炉芯进入二阶段融合暴走！
-            for (int i = 0; i < ActiveBosses.Count; i++)
-            {
-                if (ActiveBosses[i] != null && !ActiveBosses[i].IsDead)
-                    ActiveBosses[i].AbsorbFallenPartner(Definition);
-            }
-
-            // 若全场所有Boss均已击败，通知Boss房结算无伤勋章、宝箱与下一层传送阵！
+            // 通知首领房结算：无伤勋章、宝箱、下一层的门
             if (ActiveBosses.Count == 0)
             {
                 DismissHelpers();

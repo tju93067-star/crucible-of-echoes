@@ -14,6 +14,8 @@ namespace CrucibleOfEchoes
         ForgeAnvil,
         SupplyPickup,
         FlipWorkbench,
+        Camper,
+        OldPage,          // 残页：读一读，点亮图鉴
         ChamberPortal,
         SecretFloorHatch,
         SpiritFlame       // 器灵之火：三选一炉印
@@ -83,6 +85,8 @@ namespace CrucibleOfEchoes
                 case InteractableKind.ForgeAnvil: return $"key_e coin{ShardPrice} arrow gun+25%";
                 case InteractableKind.TreasureChest: return IsLocked ? "key_e key1" : "key_e";
                 case InteractableKind.SecretFloorHatch: return "key_e key1";
+                case InteractableKind.Camper: { Camp c = GetComponent<Camp>(); return c != null && !c.Given ? Camp.IconsOf(c.Hero) : "key_e"; }
+                case InteractableKind.OldPage: return IsOpened ? "key_e" : "key_e book";
                 case InteractableKind.ShopkeeperNpc: return _grabBagUsed ? "key_e" : $"key_e coin{ShardPrice} arrow dice";
                 case InteractableKind.MysteryShrine:
                     return ShrineKind switch
@@ -115,8 +119,8 @@ namespace CrucibleOfEchoes
         {
             "「嘿嘿，按【空格/右键】翻滚留下的残影，能把敌人的子弹吸成你自己的追踪飞刃！」",
             "「听掌柜一句劝：每层都有一间裂纹暗墙密室，贴墙按【X键】引爆残影就能轰开发大财！」",
-            "「要是没灵钥开箱，直接开枪把箱子砸烂能捡【概念炉渣】，每块炉渣都能永久加4%伤害哩！」",
-            "「能无伤宰掉关底那对双王组合的狠人，母炉都会赐一枚【无伤镇魂勋章】加生命上限！」"
+            "「没灵钥开箱？结结实实打它四下，箱子就散了，能捡块【概念炉渣】，加4%伤害哩！里头的好东西可就没喽。」",
+            "「能不挨一下就宰掉关底首领的狠人，母炉都会赐一枚【无伤镇魂勋章】加生命上限！」"
         };
 
         public static InteractableProp CreateChest(RoomController room, Vector3 pos, RarityTier tier, bool locked, bool allowMimic)
@@ -132,7 +136,6 @@ namespace CrucibleOfEchoes
             p.Kind = InteractableKind.TreasureChest;
             p.Tier = tier;
             p.IsLocked = locked;
-            p.PropHp = 55f;
 
             int curse = GameManager.Instance != null ? GameManager.Instance.EntropyCurse : 0;
             p.IsMimic = allowMimic && Random.value < (0.07f + curse * 0.035f);
@@ -202,7 +205,7 @@ namespace CrucibleOfEchoes
                 SupplySubType.FullHeart => (PixelArtFactory.GetHudIconSprite("heart_full"), new Color(1f, 0.24f, 0.36f), "完整赤心 (+1心) [E]"),
                 SupplySubType.ArmorPlate => (PixelArtFactory.GetHudIconSprite("armor"), new Color(0.38f, 0.88f, 1f), "超导护甲片 (+1甲) [E]"),
                 SupplySubType.AstralKey => (PixelArtFactory.GetHudIconSprite("key"), new Color(1f, 0.86f, 0.28f), "星铸灵钥 (+1钥) [E]"),
-                SupplySubType.AmmoBox => (ShotArt.Get("ammo")[0], new Color(0.38f, 0.96f, 0.48f), "万象弹药箱 (补满当前武器) [E]"),
+                SupplySubType.AmmoBox => (ShotArt.Get("ammo")[0], new Color(0.38f, 0.96f, 0.48f), "万象弹药箱 (当前武器补一半备弹) [E]"),
                 SupplySubType.MasterSeal => (ShotArt.Get("seal")[0], new Color(1f, 0.84f, 0.26f), "★ 无伤镇魂勋章 (+1心上限) [E]"),
                 _ => (ShotArt.Get("slag")[0], new Color(0.85f, 0.75f, 0.58f), "概念炉渣 (+4%永久伤害) [E]")
             };
@@ -231,7 +234,7 @@ namespace CrucibleOfEchoes
 
             float discount = (PlayerController.Instance != null && PlayerController.Instance.ClassDef.Id == 3) ? 0.85f : 1f;
             if (Vows.On(Vow.Dear)) discount *= 2f;
-            p.ShardPrice = Mathf.Max(5, Mathf.RoundToInt(basePrice * discount));
+            p.ShardPrice = Mathf.Max(5, Mathf.RoundToInt(basePrice * discount * (room != null ? Balance.Price(room.Chamber) : 1f)));
 
             if (wpn != null)
             {
@@ -306,6 +309,59 @@ namespace CrucibleOfEchoes
             p._rig = ActorRig.Create(go.transform, "npc_merchant", SortingOrders.ActorBase);
             if (p._rig != null) p._sr.enabled = false;
             return p;
+        }
+
+        /// <summary>营地里歇脚的人。样子和说的话在 Camp 里。</summary>
+        public static InteractableProp CreateCamper(RoomController room, Vector3 pos, int hero, string gift)
+        {
+            var go = new GameObject("Camper_" + hero);
+            go.transform.SetParent(room.transform);
+            go.transform.position = pos;
+            SpawnGroundShadow(go.transform, new Vector3(0f, -0.5f, 0f), 1.1f);
+            var p = go.AddComponent<InteractableProp>();
+            p.OwnerRoom = room;
+            p.Kind = InteractableKind.Camper;
+            string name = CharacterStories.Find("hero_" + hero)?.Name ?? "";
+            p.InitVisual(null, $"{name}  [E] {gift}", new Color(1f, 0.86f, 0.55f));
+            p._sr.enabled = false;
+            p._promptRoot.transform.localPosition = new Vector3(0f, -0.95f, 0f); // 头顶要留给对话
+            return p;
+        }
+
+        /// <summary>书阁里摊开的残页。</summary>
+        public static InteractableProp CreateOldPage(RoomController room, Vector3 pos, int page)
+        {
+            var go = new GameObject("OldPage_" + page);
+            go.transform.SetParent(room.transform);
+            go.transform.position = pos;
+            RoomDecor.Shadow(go.transform, (Vector2)pos + new Vector2(0f, -0.72f), 1.2f);
+            var p = go.AddComponent<InteractableProp>();
+            p.OwnerRoom = room;
+            p.Kind = InteractableKind.OldPage;
+            p._page = page;
+            p.InitVisual(ShotArt.Get("lectern")[0], "残页  [E] 读一读", new Color(1f, 0.90f, 0.62f));
+            p._glow = AtmosphereController.CreateCarried(go.transform, 4.4f);
+            p._glow.transform.position = pos + Vector3.up * 0.6f;
+            p._glow.color = new Color(1f, 0.84f, 0.52f);
+            p._glow.intensity = 1.05f;
+            return p;
+        }
+
+        private int _page;
+        private UnityEngine.Rendering.Universal.Light2D _glow;
+
+        /// <summary>读残页：头一回会点亮这一页，再加背面画着的两样。</summary>
+        private void ReadPage()
+        {
+            var found = new System.Collections.Generic.List<(Shelf, int)>();
+            if (!IsOpened)
+            {
+                IsOpened = true;
+                Codex.Light(Shelf.Page, _page);
+                found = Codex.Reveal(OwnerRoom.Chamber, 2, transform.position);
+                if (_glow != null) _glow.intensity *= 0.45f;
+            }
+            NotePage.Instance?.Open(_page, found);
         }
 
         public static InteractableProp CreateShrine(RoomController room, Vector3 pos, ShrineType type)
@@ -561,7 +617,7 @@ namespace CrucibleOfEchoes
         private System.Collections.IEnumerator Burst()
         {
             Color c = PixelArtFactory.GetRarityColor(Tier);
-            Vector3 home = transform.position, size = transform.localScale;
+            Vector3 home = _home ?? transform.position, size = transform.localScale;
             float charge = 0.30f + (int)Tier * 0.09f, spark = 0f;
             ProceduralAudioManager.Instance?.PlaySfx("chest_rattle", 0.8f, 1f + (int)Tier * 0.04f);
             for (float t = 0f; t < charge; t += Time.deltaTime)
@@ -576,6 +632,7 @@ namespace CrucibleOfEchoes
                 }
                 yield return null;
             }
+            if (_crack != null) Destroy(_crack.gameObject);
             _sr.sprite = PixelArtFactory.GetChestSprite(Tier, true);
             ProceduralAudioManager.Instance?.PlaySfx("chest_open", 0.9f, 1f - (int)Tier * 0.02f);
             VfxManager.Instance?.SpawnShockwave(home, 0.2f, 2.2f + (int)Tier * 0.4f, c, 0.3f);
@@ -725,6 +782,14 @@ namespace CrucibleOfEchoes
                     InteractWithShopkeeper(player);
                     break;
 
+                case InteractableKind.Camper:
+                    GetComponent<Camp>()?.Help(player);
+                    break;
+
+                case InteractableKind.OldPage:
+                    ReadPage();
+                    break;
+
                 case InteractableKind.FlipWorkbench:
                     if (!TableFlipped)
                     {
@@ -777,7 +842,7 @@ namespace CrucibleOfEchoes
                         GameManager.Instance.SpendShards(ShardPrice);
                         player.AcquireRelic(HeldRelic);
                         PickupShow.Play(player, _sr.sprite, Tier);
-                        OwnerRoom?.ShopkeeperSay("「成交！戴上这件秘宝，双王也奈何不得你！」", new Color(0.45f, 1f, 0.65f));
+                        OwnerRoom?.ShopkeeperSay("「成交！戴上这件秘宝，关底那位也奈何不得你！」", new Color(0.45f, 1f, 0.65f));
                         ConsumeSelf();
                     }
                     else if (ApplySupply(player, SupplyKind))
@@ -873,6 +938,7 @@ namespace CrucibleOfEchoes
 
             IsOpened = true;
             StartCoroutine(Burst());
+            OwnerRoom?.SpringAmbush();
         }
 
         private void Drop(Vector3 mouth)
@@ -892,31 +958,75 @@ namespace CrucibleOfEchoes
             }
         }
 
+        // ---------------------------------------------------------------- 砸箱子
+        /// <summary>宝箱不看伤害，只数挨了几下：第四下就坏。</summary>
+        public const int ChestHits = 4;
+        private int _knocks;
+        private float _knockAt = -1f;
+        private SpriteRenderer _crack;
+        public int Knocks => _knocks;
+
+        /// <summary>挨一下。同一枪的几颗弹丸前后脚到，只算一下。</summary>
+        public void KnockChest(Vector2 from)
+        {
+            if (IsOpened || Kind != InteractableKind.TreasureChest || Time.time - _knockAt < 0.14f) return;
+            if (IsMimic) { TriggerMimicAmbush(); return; }
+            _knockAt = Time.time;
+            _knocks++;
+            Vector2 at = transform.position, away = (at - from).sqrMagnitude > 0.001f ? (at - from).normalized : Vector2.up;
+            Color wood = new Color(0.62f, 0.42f, 0.26f), dark = new Color(0.28f, 0.17f, 0.14f);
+            if (_knocks < ChestHits)
+            {
+                if (_crack == null)
+                {
+                    _crack = new GameObject("Crack").AddComponent<SpriteRenderer>();
+                    _crack.transform.SetParent(transform, false);
+                    _crack.sortingOrder = _sr.sortingOrder + 1;
+                }
+                _crack.sprite = ShotArt.Get("chestk" + (_knocks - 1))[0];
+                ParticleField.Chunks(at, away, 3 + _knocks * 2, 60f, 3.6f, wood, dark, 0.09f, 0.3f, 1.2f, 2.6f);
+                ProceduralAudioManager.Instance?.PlaySfx("mat_W", 0.8f, 1.1f - _knocks * 0.1f);
+                StartCoroutine(Flinch(away));
+                return;
+            }
+            IsOpened = true;
+            if (_crack != null) Destroy(_crack.gameObject);
+            _sr.sprite = ShotArt.Get($"chest{(int)Tier}x")[0];
+            _promptRoot.SetActive(false);
+            ParticleField.Chunks(at, away, 20, 120f, 5f, wood, dark, 0.13f, 0.4f, 1.6f, 3.8f);
+            ParticleField.Dust(at, away, 10, 180f, 2f, new Color(0.5f, 0.44f, 0.42f, 0.8f), 0.16f);
+            CameraRig2D.Instance?.AddShake(0.16f);
+            ProceduralAudioManager.Instance?.PlaySfx("explosion", 0.5f, 1.3f);
+            ProceduralAudioManager.Instance?.PlaySfx("mat_W", 0.9f, 0.7f);
+            VfxManager.Instance?.SpawnFloatingText(at, "宝箱碎裂!", new Color(0.9f, 0.65f, 0.4f), 1.1f);
+
+            float roll = Random.value;
+            Vector3 down = transform.position + Vector3.down * 0.65f;
+            InteractableProp drop = roll < 0.80f ? CreateSupply(OwnerRoom, down, SupplySubType.CrucibleJunk)
+                : roll < 0.94f ? CreateSupply(OwnerRoom, down, Random.value < 0.5f ? SupplySubType.HalfHeart : SupplySubType.AstralKey)
+                : CreateWeaponDrop(OwnerRoom, down, WeaponCatalog.RollByRarity(RarityTier.D_Ash, Tier));
+            OwnerRoom?.RegisterDynamicProp(drop);
+            OwnerRoom?.SpringAmbush();
+        }
+
+        private System.Collections.IEnumerator Flinch(Vector2 away)
+        {
+            Vector3 home = _home ??= transform.position;
+            for (float t = 0f; t < 0.22f; t += Time.deltaTime)
+            {
+                float k = Mathf.Exp(-t * 14f);
+                transform.position = home + (Vector3)(away * (0.10f * k)) + new Vector3(Mathf.Sin(t * 90f) * 0.04f * k, 0f, 0f);
+                yield return null;
+            }
+            transform.position = home;
+        }
+
+        private Vector3? _home;
+
         public void DamageBreakableProp(float dmg)
         {
             if (IsOpened) return;
-            if (Kind == InteractableKind.TreasureChest)
-            {
-                if (IsMimic) { TriggerMimicAmbush(); return; }
-                PropHp -= dmg;
-                if (PropHp <= 0f)
-                {
-                    IsOpened = true;
-                    _sr.sprite = PixelArtFactory.GetChestSprite(Tier, true);
-                    _sr.color = new Color(0.45f, 0.45f, 0.45f);
-                    ProceduralAudioManager.Instance?.PlaySfx("explosion", 0.65f);
-                    VfxManager.Instance?.SpawnFloatingText(transform.position, "宝箱碎裂!", new Color(0.9f, 0.65f, 0.4f), 1.1f);
-
-                    float roll = Random.value;
-                    InteractableProp drop = roll < 0.72f
-                        ? CreateSupply(OwnerRoom, transform.position + Vector3.down * 0.65f, SupplySubType.CrucibleJunk)
-                        : (roll < 0.88f
-                            ? CreateSupply(OwnerRoom, transform.position + Vector3.down * 0.65f, Random.value < 0.5f ? SupplySubType.HalfHeart : SupplySubType.AstralKey)
-                            : CreateWeaponDrop(OwnerRoom, transform.position + Vector3.down * 0.65f, WeaponCatalog.RollByRarity(RarityTier.D_Ash, Tier)));
-                    OwnerRoom?.RegisterDynamicProp(drop);
-                }
-            }
-            else if (Kind == InteractableKind.FlipWorkbench && TableFlipped)
+            if (Kind == InteractableKind.FlipWorkbench && TableFlipped)
             {
                 PropHp -= dmg;
                 if (PropHp <= 0f)
@@ -970,7 +1080,7 @@ namespace CrucibleOfEchoes
                     GameManager.Instance.AstralKeys++;
                     break;
                 case SupplySubType.AmmoBox:
-                    player.RefillCurrentWeaponAmmo();
+                    player.TopUpCurrentWeapon(Balance.BoxShare);
                     break;
                 case SupplySubType.MasterSeal:
                     player.AddMaxHeartContainer(2, true);

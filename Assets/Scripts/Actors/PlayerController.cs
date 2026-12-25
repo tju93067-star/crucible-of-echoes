@@ -774,7 +774,7 @@ namespace CrucibleOfEchoes
                     VfxManager.Instance?.SpawnShockwave(transform.position, 0.3f, 8f, Color.cyan, 0.4f, 0.2f);
                     break;
                 case "fate_dice":
-                    GameManager.Instance.AddCrucibleShards(Random.Range(15, 32), transform.position);
+                    GameManager.Instance.AddCrucibleShards(Random.Range(6, 15), transform.position);
                     if (Random.value < 0.5f) GameManager.Instance.AstralKeys++;
                     break;
                 case "healing_pot":
@@ -851,6 +851,7 @@ namespace CrucibleOfEchoes
             Arsenal.Insert(slot, new WeaponRuntimeInstance(def));
             ProceduralAudioManager.Warm(def);
             ActiveWeaponIndex = slot;
+            if (beside >= 0) Codex.Light(Shelf.Pair, System.Array.IndexOf(GunPairs.All, GunPairs.Of(def.Id)));
             if (beside >= 0 && !silent) PairClash.Show(Arsenal[beside].Def, def);
             if (def.CurseBonus > 0 && GameManager.Instance != null)
                 GameManager.Instance.EntropyCurse += def.CurseBonus;
@@ -1034,8 +1035,9 @@ namespace CrucibleOfEchoes
             CinderCharge = Mathf.Clamp(CinderCharge + amount, 0f, MaxCinderCharge);
         }
 
-        public void TakeHazardTouch()
+        public void TakeHazardTouch(string by = null)
         {
+            if (by != null && !IsInvulnerable) RunMemory.Hurt(by, -1, -1);
             if (ClassDef != null && ClassDef.Id == 4 && Random.value < 0.5f) return; // 白芷寒髓抗性
             TakeDamage(1);
         }
@@ -1111,6 +1113,23 @@ namespace CrucibleOfEchoes
             w.CurrentMag = w.Def.MagazineSize;
             VfxManager.Instance?.SpawnFloatingText(transform.position, "弹药补满!", Color.green, 1.0f, icon: "ammo");
         }
+
+        /// <summary>弹药箱：给当前武器补上几成备弹，不再一箱补满。</summary>
+        public void TopUpCurrentWeapon(float share)
+        {
+            var w = CurrentWeapon;
+            if (w == null) return;
+            int got = 0;
+            if (w.ReserveAmmo >= 0)
+            {
+                got = Mathf.Min(w.Def.Reserve - w.ReserveAmmo, Mathf.Max(w.Def.MagazineSize, Mathf.RoundToInt(w.Def.Reserve * share)));
+                w.ReserveAmmo += Mathf.Max(0, got);
+            }
+            VfxManager.Instance?.SpawnFloatingText(transform.position, got > 0 ? $"弹药 +{got}" : "弹药已满", Color.green, 1.0f, icon: "ammo");
+        }
+
+        /// <summary>有没有哪把枪的备弹掉到八成以下。</summary>
+        public bool WantsAmmo => Arsenal.Exists(w => w.ReserveAmmo >= 0 && w.ReserveAmmo < w.Def.Reserve * 0.8f);
 
         public void RefillAllWeaponsAmmo()
         {

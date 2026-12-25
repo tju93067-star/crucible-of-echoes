@@ -7,7 +7,7 @@ namespace CrucibleOfEchoes
     public class UltCutIn : MonoBehaviour
     {
         private static UltCutIn _i;
-        private static readonly string[] Names = { "千锤落炉", "断弦", "狂草·火", "死亡四拍", "磁极转子", "坍缩", "步步生菇", "鸳鸯锅", "金雨鼠夹", "立碑问罪", "停钟", "万象归炉" };
+        private static readonly string[] Names = { "千锤落炉", "断弦", "狂草·火", "死亡四拍", "磁极转子", "坍缩", "步步生菇", "鸳鸯锅", "金雨鼠夹", "立碑问罪", "停钟", "点名", "开膛", "开门" };
 
         private RectTransform _strip;
         private Image _art;

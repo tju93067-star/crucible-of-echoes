@@ -4,16 +4,13 @@ using UnityEngine;
 namespace CrucibleOfEchoes
 {
     /// <summary>
-    /// 120种独特怪物类型（10层秘境 × 每层12种生态与战术AI各异的妄象孽物，超越《挺进枪牢》~110种怪物规模）
-    /// + 12位核心司炉首领 + 66种双王宿命组合技（Dual-Boss Pact Combinations & 二阶段吞噬融合狂暴）。
+    /// 120 种怪（10 层，每层 12 种，打法各不相同）和 12 位首领。
     /// </summary>
     public static class MonsterAndBossCatalog
     {
         private static List<MonsterDefinition> _monsters;
         private static Dictionary<ChamberId, List<MonsterDefinition>> _monstersByChamber;
         private static List<BossDefinition> _bosses;
-        private static List<BossComboDefinition> _combos;
-        private static Dictionary<string, BossComboDefinition> _comboLookup;
 
         public static IReadOnlyList<MonsterDefinition> AllMonsters
         {
@@ -25,15 +22,17 @@ namespace CrucibleOfEchoes
             get { EnsureInitialized(); return _bosses; }
         }
 
-        public static IReadOnlyList<BossComboDefinition> AllCombos
-        {
-            get { EnsureInitialized(); return _combos; }
-        }
-
         public static List<MonsterDefinition> GetMonstersForChamber(ChamberId chamber)
         {
             EnsureInitialized();
             return _monstersByChamber.TryGetValue(chamber, out var list) ? list : _monsters;
+        }
+
+        public static MonsterDefinition GetMonster(int id)
+        {
+            EnsureInitialized();
+            foreach (MonsterDefinition m in _monsters) if (m.Id == id) return m;
+            return _monsters[0];
         }
 
         public static BossDefinition GetBoss(int id)
@@ -43,42 +42,25 @@ namespace CrucibleOfEchoes
             return _bosses[clamped];
         }
 
-        public static BossComboDefinition GetCombo(int bossA, int bossB)
-        {
-            EnsureInitialized();
-            int min = Mathf.Min(bossA, bossB);
-            int max = Mathf.Max(bossA, bossB);
-            if (min == max) max = (min + 1) % _bosses.Count;
-            string key = $"{min}_{max}";
-            return _comboLookup.TryGetValue(key, out var c) ? c : _combos[0];
-        }
-
         /// <summary>
-        /// 这一层由谁守着。领头的一定是住在本层的首领；搭档先找同住一层的，再找上一条没走的岔路里的。
-        /// 都没有就单独出场（partner 为 -1）。登场过的不再来。
+        /// 这一层由谁守着：只从住在本层的首领里挑，一趟里见过的不再来。
+        /// 有两位可挑时，先派图鉴里还没点亮的那位。最终首领只在最后一层。
         /// </summary>
-        public static (int lead, int partner) BossesFor(ChamberId chamber, ICollection<int> met, ICollection<ChamberId> route)
+        public static int BossFor(ChamberId chamber, ICollection<int> met)
         {
             EnsureInitialized();
-            int lead = -1, partner = -1;
+            var free = new List<int>();
+            var fresh = new List<int>();
             foreach (BossDefinition b in _bosses)
             {
                 if (b.NativeChamber != chamber || met.Contains(b.Id)) continue;
-                if (lead < 0) lead = b.Id;
-                else if (partner < 0) partner = b.Id;
+                free.Add(b.Id);
+                if (!Codex.Lit(Shelf.Boss, b.Id)) fresh.Add(b.Id);
             }
-            ChamberId skipped = chamber - 1;
-            bool detour = (int)chamber > 0 && DungeonGenerator.HasSecretSubChamberAfter(chamber - 2 >= 0 ? chamber - 2 : 0) && !route.Contains(skipped);
-            if (partner < 0 && detour)
-                foreach (BossDefinition b in _bosses)
-                    if (b.NativeChamber == skipped && b.Id != lead && !met.Contains(b.Id)) { partner = b.Id; break; }
-            if (lead < 0) { lead = partner; partner = -1; }
-            if (lead < 0) // 正常走不到这里：全都打过了
-            {
-                lead = Random.Range(0, _bosses.Count);
-                partner = -1;
-            }
-            return (lead, partner);
+            if (fresh.Count > 0) return fresh[Random.Range(0, fresh.Count)];
+            if (free.Count > 0) return free[Random.Range(0, free.Count)];
+            foreach (BossDefinition b in _bosses) if (b.NativeChamber == chamber) return b.Id; // 正常走不到这里
+            return 0;
         }
 
         private static void EnsureInitialized()
@@ -87,12 +69,9 @@ namespace CrucibleOfEchoes
             _monsters = new List<MonsterDefinition>(120);
             _monstersByChamber = new Dictionary<ChamberId, List<MonsterDefinition>>();
             _bosses = new List<BossDefinition>(12);
-            _combos = new List<BossComboDefinition>(66);
-            _comboLookup = new Dictionary<string, BossComboDefinition>(66);
 
             Build120Monsters();
             Build12Bosses();
-            Build66BossCombinations();
         }
 
         private static void Build120Monsters()
@@ -222,7 +201,7 @@ namespace CrucibleOfEchoes
                 (8, "吉尔伽", "发条黄金鼠大王", "Gilga the Clockwork Rat King", WeaponFamily.PyroClockwork, ChamberId.ClockworkRatVault, 720f, new Color(0.85f, 0.68f, 0.22f), new Color(0.95f, 0.25f, 0.22f), 4, 5, "驾驶盗来的黄金发条机甲，投掷漫天金币飞镖与延迟鼠夹炸弹！"),
                 (9, "绯碑修罗", "禁断血契审判长", "Crimson Stele Inquisitor", WeaponFamily.InkSpirit, ChamberId.ForbiddenAbbey, 750f, new Color(0.88f, 0.18f, 0.30f), new Color(1f, 0.72f, 0.78f), 1, 3, "背负十二块叛誓罪碑，以十字血色激光与瞬移斩击审判一切生灵。"),
                 (10, "逆晷公爵", "悖论时渊钟表王", "Duke Chronos of Paradox", WeaponFamily.AstralLoom, ChamberId.MagnetarObservatory, 800f, new Color(0.32f, 0.48f, 0.95f), new Color(0.98f, 0.88f, 0.35f), 2, 4, "操控快慢交替的时空指针弹幕，令闪避节奏陷入彻底混乱。"),
-                (11, "无铭母炉心", "万象概念终焉体", "The Nameless Crucible Core", WeaponFamily.AstralLoom, ChamberId.MyriadCrucibleCore, 980f, new Color(0.98f, 0.45f, 0.22f), new Color(0.75f, 0.38f, 1f), 5, 2, "万象母炉最深处暴走的创世炉心，能轮番拟态八大器系的终极弹幕。")
+                (11, "司炉长", "点火的人", "The Chief Stoker", WeaponFamily.PyroClockwork, ChamberId.MyriadCrucibleCore, 980f, new Color(0.78f, 0.24f, 0.18f), new Color(1f, 0.72f, 0.28f), 5, 2, "算出数目的是他，点火的是他，听见敲门声说是故障的也是他。一百零七年里，他把自己一块一块添进了炉膛。")
             };
 
             foreach (var b in raw)
@@ -244,53 +223,6 @@ namespace CrucibleOfEchoes
                     SignaturePatternB = b.pB,
                     LoreCn = b.lore
                 });
-            }
-        }
-
-        private static void Build66BossCombinations()
-        {
-            // 12位首领两两组合 C(12,2) = 66种不重复双王宿命组合战！
-            // 每组拥有专属称号、联携合击技(ComboMechanicKey)与「先斩其一后存活者吞噬余魂」的二阶段狂暴形态！
-            string[] comboMechanics =
-            {
-                "tether_beam",      // 两人之间连着一道会切人的光
-                "crossfire_nova",   // 同时放出交叉的弹幕
-                "gravity_vortex",   // 把主角往场地中间拽，同时开火
-                "mirror_dash",      // 闪到场地对面再开火
-                "harmonic_echo",    // 两人正中间炸开一圈子弹
-                "summon_ritual"     // 隔一阵叫来两个手下
-            };
-
-            // 这六对不按顺序排，单独指定联手的招式
-            var special = new Dictionary<string, string>
-            {
-                ["0_1"] = "crossfire_nova", ["2_3"] = "harmonic_echo", ["4_5"] = "tether_beam",
-                ["6_7"] = "gravity_vortex", ["8_9"] = "mirror_dash", ["10_11"] = "tether_beam"
-            };
-
-            int idx = 0;
-            for (int i = 0; i < _bosses.Count; i++)
-            {
-                for (int j = i + 1; j < _bosses.Count; j++)
-                {
-                    idx++;
-                    string pairKey = $"{i}_{j}";
-                    var lore = ComboLore.Of(i, j);
-                    BossComboDefinition combo = new BossComboDefinition
-                    {
-                        ComboId = $"CMB_{idx:D2}",
-                        BossAId = i,
-                        BossBId = j,
-                        ComboTitleCn = lore.title,
-                        ComboSubtitleCn = lore.sub,
-                        ComboMechanicKey = special.TryGetValue(pairKey, out string own) ? own : comboMechanics[(i + j) % comboMechanics.Length],
-                        FusionEnrageTitleCn = lore.enrage,
-                        DescriptionCn = lore.desc
-                    };
-
-                    _combos.Add(combo);
-                    _comboLookup[pairKey] = combo;
-                }
             }
         }
     }

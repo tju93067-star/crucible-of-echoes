@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace CrucibleOfEchoes
 {
-    /// <summary>首领亮相：镜头推近，逐位登场报名号，和主角对一句话，再亮出双王名号开打。点击看下一句，空格整段跳过。</summary>
+    /// <summary>首领亮相：镜头推近，登场报名号，和主角对一句话，开打。点击看下一句，空格整段跳过。</summary>
     public class BossIntro : MonoBehaviour
     {
         public static BossIntro Instance { get; private set; }
@@ -14,13 +14,13 @@ namespace CrucibleOfEchoes
 
         private const float BarH = 124f;
 
-        private RectTransform _root, _top, _bottom, _plate, _slashBack, _slashFront, _combo;
-        private Image _slashFrontImg, _comboSlash;
-        private CanvasGroup _plateGroup, _comboGroup, _hintGroup;
-        private Text _name, _title, _english, _line, _speaker, _comboName, _comboSub;
+        private RectTransform _root, _top, _bottom, _plate, _slashBack, _slashFront;
+        private Image _slashFrontImg;
+        private CanvasGroup _plateGroup, _hintGroup;
+        private Text _name, _title, _english, _line, _speaker;
         private string _full = "";
-        private float _chars, _bars, _plateIn, _comboIn, _age;
-        private bool _plateRight, _next, _skip, _barsWant, _comboWant, _plateWant;
+        private float _chars, _bars, _plateIn, _age;
+        private bool _plateRight, _next, _skip, _barsWant, _plateWant;
         private Coroutine _run;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -63,15 +63,6 @@ namespace CrucibleOfEchoes
             KeyText.Bind(hint, "{0}", "点击继续    空格跳过", "A 继续    B 跳过", "✕ 继续    ○ 跳过");
             _hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
 
-            _combo = CrucibleUIBuilder.CreateRect("Combo", rt, Mid, Mid, Mid, new Vector2(0f, 40f), new Vector2(1500f, 330f));
-            _comboGroup = _combo.gameObject.AddComponent<CanvasGroup>();
-            _comboSlash = CrucibleUIBuilder.CreateSpriteIcon("SlashColor", _combo, slash, Mid, Mid, Mid, new Vector2(18f, -18f), new Vector2(1500f, 300f), false);
-            Image ink = CrucibleUIBuilder.CreateSpriteIcon("SlashInk", _combo, slash, Mid, Mid, Mid, Vector2.zero, new Vector2(1480f, 284f), false);
-            ink.color = new Color(0.075f, 0.055f, 0.105f, 0.97f);
-            _comboName = CrucibleUIBuilder.CreateText("Name", _combo, "", 112, new Color(0.98f, 0.93f, 0.84f), TextAnchor.MiddleCenter, FontStyle.Bold, Mid, Mid, Mid, new Vector2(-60f, 22f), new Vector2(1300f, 130f));
-            _comboName.font = CrucibleUIBuilder.GetTitleFont();
-            _comboName.lineSpacing = 1f;
-            _comboSub = CrucibleUIBuilder.CreateText("Sub", _combo, "", 32, CrucibleUIBuilder.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, Mid, Mid, Mid, new Vector2(-60f, -72f), new Vector2(1300f, 44f));
             gameObject.SetActive(false);
         }
 
@@ -85,14 +76,77 @@ namespace CrucibleOfEchoes
         }
 
         // ---------------------------------------------------------------- 演出
-        public static void Play(BossComboDefinition combo)
+        public static void Play()
         {
             if (Instance == null || PlayerController.Instance == null) return;
             Instance.gameObject.SetActive(true);
             if (Instance._run != null) Instance.StopCoroutine(Instance._run);
             foreach (BossController b in BossController.ActiveBosses) b.Rig.Waiting = true;
             IsOpen = true;
-            Instance._run = Instance.StartCoroutine(Instance.Run(combo));
+            Instance._run = Instance.StartCoroutine(Instance.Run());
+        }
+
+        /// <summary>最终首领换段：旧身子说最后一句，换身，报新名号，说第一句。界面没建好时返回 false，由外面直接换。</summary>
+        public static bool Turn(BossController b, string last, System.Action swap, string line)
+        {
+            if (Instance == null || PlayerController.Instance == null) return false;
+            Instance.gameObject.SetActive(true);
+            if (Instance._run != null) Instance.StopCoroutine(Instance._run);
+            IsOpen = true;
+            Instance._run = Instance.StartCoroutine(Instance.RunTurn(b, last, swap, line));
+            return true;
+        }
+
+        private IEnumerator RunTurn(BossController b, string last, System.Action swap, string line)
+        {
+            _skip = _next = false;
+            _age = 0f;
+            _barsWant = true;
+            _plateWant = false;
+            _plateIn = 0f;
+            _plateRight = true;
+            Talk("", "");
+            bool was = CameraRig2D.Wide;
+            CameraRig2D.Instance?.Focus((Vector2)b.transform.position + new Vector2(0f, was ? 1.1f : -0.2f), was ? 6.2f : 3.9f);
+            yield return Wait(0.35f);
+            if (!string.IsNullOrEmpty(last))
+            {
+                Talker = b;
+                Talk(b.Definition.NameCn, last);
+                yield return Hold();
+                Talker = null;
+                Talk("", "");
+            }
+            swap();
+            bool big = CameraRig2D.Wide;
+            CameraRig2D.Instance?.Focus((Vector2)b.transform.position + (big ? new Vector2(3.6f, 0.9f) : new Vector2(2.3f, -0.55f)), big ? 6.9f : 3.9f);
+            yield return Wait(1.0f);
+            ShowPlate(b.Definition);
+            yield return Wait(0.35f);
+            string reply = null;
+            BossStory st = BossStories.Find(b.Definition.Id);
+            int hero = PlayerController.Instance != null ? PlayerController.Instance.ClassDef.Id : -1;
+            if (st?.ToHero != null && st.ToHero.TryGetValue(hero, out var pair)) { line = pair.boss; reply = pair.hero; }
+            Talker = b;
+            Talk(b.Definition.NameCn, line);
+            yield return Hold();
+            Talker = null;
+            _plateWant = false;
+            if (!_skip && reply != null && PlayerController.Instance != null)
+            {
+                CameraRig2D.Instance?.Focus((Vector2)PlayerController.Instance.transform.position + new Vector2(0f, 0.25f), 3.4f);
+                Talk("", "");
+                yield return Wait(0.30f);
+                HeroTalking = true;
+                Talk(CharacterStories.Find($"hero_{hero}")?.Name ?? "", reply);
+                yield return Hold();
+                HeroTalking = false;
+            }
+            Finish(new[] { b });
+            float t = 0f;
+            while (t < 0.4f) { t += GameFeel.RealDt; yield return null; }
+            gameObject.SetActive(false);
+            _run = null;
         }
 
         /// <summary>整段跳过。</summary>
@@ -101,13 +155,13 @@ namespace CrucibleOfEchoes
             if (Instance != null && IsOpen) Instance._skip = true;
         }
 
-        private IEnumerator Run(BossComboDefinition combo)
+        private IEnumerator Run()
         {
             _skip = _next = false;
             _age = 0f;
             _barsWant = true;
-            _plateWant = _comboWant = false;
-            _plateIn = _comboIn = 0f;
+            _plateWant = false;
+            _plateIn = 0f;
             Talk("", "");
             var bosses = BossController.ActiveBosses.ToArray();
             int hero = PlayerController.Instance.ClassDef.Id;
@@ -150,17 +204,6 @@ namespace CrucibleOfEchoes
 
             Talk("", "");
             CameraRig2D.Instance?.Focus(null);
-            if (!_skip && combo != null && ScreenText.On) // 组合名的大字牌只在显示文字时出
-            {
-                _comboName.text = combo.ComboTitleCn;
-                _comboName.fontSize = Mathf.Min(112, 1240 / Mathf.Max(1, combo.ComboTitleCn.Length));
-                _comboSub.text = combo.ComboSubtitleCn;
-                _comboSlash.color = Color.Lerp(MonsterAndBossCatalog.GetBoss(combo.BossAId).PrimaryColor, new Color(0.9f, 0.2f, 0.25f), 0.25f);
-                _comboWant = true;
-                CameraRig2D.Instance?.AddShake(0.22f);
-                ProceduralAudioManager.Instance?.PlaySfx("explosion", 0.55f, 0.6f);
-                yield return Wait(1.25f);
-            }
             Finish(bosses);
             // 字牌边收边打，不耽误开战
             float t = 0f;
@@ -174,7 +217,7 @@ namespace CrucibleOfEchoes
             foreach (BossController b in bosses) if (b != null) b.Rig.Waiting = false;
             Talker = null;
             HeroTalking = false;
-            _barsWant = _plateWant = _comboWant = false;
+            _barsWant = _plateWant = false;
             Talk("", "");
             CameraRig2D.Instance?.Focus(null);
             IsOpen = false;
@@ -266,10 +309,6 @@ namespace CrucibleOfEchoes
             _title.rectTransform.anchoredPosition = new Vector2(inset, 84f);
             _name.rectTransform.anchoredPosition = new Vector2(inset, 12f);
             _english.rectTransform.anchoredPosition = new Vector2(inset, -74f);
-
-            _comboIn = Mathf.MoveTowards(_comboIn, _comboWant ? 1f : 0f, dt * 5f);
-            _comboGroup.alpha = Mathf.Clamp01(_comboIn * 2f);
-            _combo.localScale = Vector3.one * (_comboWant ? 1f + Mathf.Pow(1f - _comboIn, 2f) * 0.9f : 1f + (1f - _comboIn) * 0.12f);
         }
     }
 }

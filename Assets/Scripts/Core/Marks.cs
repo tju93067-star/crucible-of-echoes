@@ -88,6 +88,7 @@ namespace CrucibleOfEchoes
             if (d == null || On[(int)d.Id]) return;
             On[(int)d.Id] = true;
             Owned.Add(d);
+            Codex.Light(Shelf.Mark, (int)d.Id);
             PlayerController p = PlayerController.Instance;
             if (p == null) return;
             if (d.Id == Mark.Glass) p.AddMaxHeartContainer(-2, false);

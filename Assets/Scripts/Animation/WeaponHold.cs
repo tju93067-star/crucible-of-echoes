@@ -24,6 +24,8 @@ namespace CrucibleOfEchoes
         private float _life, _max;
         private bool _hold;
 
+        private void OnDestroy() { if (_mesh != null) Destroy(_mesh); }
+
         public static RigGhost Spawn(List<Vector3> v, List<Vector2> uv, List<int> tris, Material mat, Color color, float life, bool hold = false)
         {
             RigGhost g = null;

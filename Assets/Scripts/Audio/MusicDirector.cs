@@ -25,6 +25,8 @@ namespace CrucibleOfEchoes
         /// <summary>与 ChamberId 顺序一致。每层有 _calm、_fight、_boss 三条曲目。</summary>
         private static readonly string[] FloorThemes = { "ash", "slag", "ink", "abbey", "belfry", "rats", "frost", "mag", "void", "core" };
 
+        private static readonly string[] LastThemes = { "chief_boss", "core_boss", "heart_boss" };
+
         private readonly List<Deck> _decks = new List<Deck>();
         private Deck _current;
         private float _calmHold;
@@ -76,6 +78,7 @@ namespace CrucibleOfEchoes
             if (Ending.IsOpen || Ending.Pending) return Ending.Picked == Ending.Way.Fire ? "hub" : "title";
             if (gm == null || !gm.IsInRun) return "hub";
             string floor = FloorThemes[Mathf.Clamp((int)gm.CurrentChamber, 0, FloorThemes.Length - 1)];
+            if (LastBoss.Current != null) return LastThemes[LastBoss.Current.Stage]; // 最终首领三段各一首，同一个调，换段时接得上
             return BossController.ActiveBosses.Count > 0 ? floor + "_boss" : floor;
         }
 

@@ -11,7 +11,7 @@ namespace CrucibleOfEchoes
         [Serializable] private class Shot { public string key; public Frame[] frames; [NonSerialized] public Texture2D Tex; [NonSerialized] public float Ppu; }
         [Serializable] private class Sheet { public float ppu; public Shot[] shots; }
 
-        private static readonly string[] Atlases = { "shots", "items", "props", "decor", "ult", "air", "cue", "rule", "pit", "kiln", "hearth", "scars", "crests" };
+        private static readonly string[] Atlases = { "shots", "items", "props", "decor", "ult", "air", "cue", "rule", "pit", "kiln", "hearth", "scars", "crests", "camp", "finale" };
         private static Texture2D _tex;
         private static Dictionary<string, Shot> _shots;
         private static readonly Dictionary<string, Sprite[]> Cache = new Dictionary<string, Sprite[]>();

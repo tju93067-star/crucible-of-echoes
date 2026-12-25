@@ -63,85 +63,28 @@ namespace CrucibleOfEchoes
             _dungeonRoot = new GameObject($"Chamber_{chamber}").transform;
             _dungeonRoot.SetParent(transform);
 
-            int targetRooms = Mathf.Clamp(9 + (int)chamber / 2, 9, 14);
-            List<Vector2Int> coords = new List<Vector2Int> { Vector2Int.zero };
-            HashSet<Vector2Int> occupied = new HashSet<Vector2Int> { Vector2Int.zero };
-
-            int guard = 0;
-            while (coords.Count < targetRooms && guard < 300)
+            FloorLayout map = FloorLayout.Make(chamber);
+            foreach (FloorLayout.Node n in map.All)
             {
-                guard++;
-                Vector2Int baseCell = coords[Random.Range(0, coords.Count)];
-                Vector2Int next = baseCell + DirOffsets[Random.Range(0, 4)];
-                if (!occupied.Contains(next))
-                {
-                    occupied.Add(next);
-                    coords.Add(next);
-                }
+                RoomController r = Rooms[n.At] = CreateRoomNode(n.At, n.Type);
+                r.Ambush = n.Ambush;
+                r.GivesFlame = n.Flame;
+                r.Steps = n.Depth;
             }
-
-            foreach (var c in coords)
-                Rooms[c] = CreateRoomNode(c, RoomType.Combat);
-            Rooms[Vector2Int.zero].Type = RoomType.StartSanctuary;
-
-            Vector2Int bossCoord = coords[coords.Count - 1];
-            int bestDist = -1;
-            foreach (var c in coords)
-            {
-                int d = Mathf.Abs(c.x) + Mathf.Abs(c.y);
-                if (d > bestDist && c != Vector2Int.zero)
-                {
-                    bestDist = d;
-                    bossCoord = c;
-                }
-            }
-            Rooms[bossCoord].Type = RoomType.BossCrucible;
-
-            List<Vector2Int> candidates = new List<Vector2Int>();
-            foreach (var c in coords)
-                if (c != Vector2Int.zero && c != bossCoord)
-                    candidates.Add(c);
-            Shuffle(candidates);
-
-            // 确保紧邻起点的房间中至少有一间很快就能逛到商店或宝箱房，方便玩家探索！
-            RoomType[] specials =
-            {
-                RoomType.ShopEmporium,
-                RoomType.TreasureChest,
-                RoomType.MysteryShrine,
-                RoomType.TreasureChest,
-                RoomType.ForgeAnvil,
-                RoomType.EliteArena
-            };
-            for (int i = 0; i < Mathf.Min(specials.Length, candidates.Count - 2); i++)
-                Rooms[candidates[i]].Type = specials[i];
-
-            TryAttachSecretRoom(coords, occupied, bossCoord);
-
-            foreach (var kv in Rooms)
-            {
-                Vector2Int pos = kv.Key;
-                RoomController r = kv.Value;
+            foreach (FloorLayout.Node n in map.All)
                 for (int d = 0; d < 4; d++)
-                {
-                    Vector2Int nb = pos + DirOffsets[d];
-                    if (Rooms.TryGetValue(nb, out RoomController neighbor))
-                    {
-                        if ((r.Type == RoomType.SecretRoom || neighbor.Type == RoomType.SecretRoom) &&
-                            !(r.IsSecretConnection[d] || neighbor.IsSecretConnection[(d + 2) % 4]))
-                            continue;
-                        r.Neighbors[d] = neighbor;
-                    }
-                }
-            }
+                    if (n.Link[d] != null) Rooms[n.At].Neighbors[d] = Rooms[n.Link[d].At];
+            foreach (FloorLayout.Node n in map.Boss.Link) if (n != null) Rooms[n.At].BossDoor = true;
+            TryAttachSecretRoom(map);
 
-            // 打架的房间最宽敞，逛的房间紧凑一点
+            // 打架的房间有大有小，逛的房间紧凑一点
             foreach (RoomController r in Rooms.Values)
             {
                 (r.WidthTiles, r.HeightTiles) = r.Type switch
                 {
                     RoomType.BossCrucible => (27, 19),
-                    RoomType.Combat or RoomType.EliteArena => (25, 17),
+                    RoomType.EliteArena => (25, 17),
+                    RoomType.Combat => Random.value < 0.30f ? (21, 15) : Random.value < 0.72f ? (25, 17) : (27, 19),
                     RoomType.SecretRoom => (19, 13),
                     _ => (21, 15)
                 };
@@ -159,6 +102,9 @@ namespace CrucibleOfEchoes
             BuildAllPhysicalCorridors(chamber);
             foreach (RoomController r in Rooms.Values) DoorSign.Hang(r);
 
+            foreach (RoomController r in Rooms.Values) r.gameObject.SetActive(false);
+            foreach (CorridorBridge c in Corridors) c.RootGo.SetActive(false);
+            _awake.Clear();
             EnterRoom(Rooms[Vector2Int.zero], true);
             HeroVoice.Cry(HeroVoice.Cue.Enter);
         }
@@ -276,6 +222,7 @@ namespace CrucibleOfEchoes
                 {
                     c.Revealed = true;
                     if (c.RootGo != null) c.RootGo.SetActive(true);
+                    _awake.Add(b);
                 }
             }
         }
@@ -308,23 +255,24 @@ namespace CrucibleOfEchoes
             return true;
         }
 
-        private void TryAttachSecretRoom(List<Vector2Int> coords, HashSet<Vector2Int> occupied, Vector2Int bossCoord)
+        /// <summary>密室藏在一间战斗房或岔路尽头的墙后，旁边那一格要空着。</summary>
+        private void TryAttachSecretRoom(FloorLayout map)
         {
-            foreach (var c in coords)
+            var hosts = new List<FloorLayout.Node>(map.All);
+            Shuffle(hosts);
+            foreach (FloorLayout.Node host in hosts)
             {
-                if (c == bossCoord || c == Vector2Int.zero) continue;
+                if (host == map.Boss || host == map.Start || host.Type == RoomType.ShopEmporium) continue;
                 for (int d = 0; d < 4; d++)
                 {
-                    Vector2Int secPos = c + DirOffsets[d];
-                    if (occupied.Contains(secPos)) continue;
-                    RoomController sec = CreateRoomNode(secPos, RoomType.SecretRoom);
-                    Rooms[secPos] = sec;
-                    occupied.Add(secPos);
-
-                    Rooms[c].Neighbors[d] = sec;
-                    Rooms[c].IsSecretConnection[d] = true;
+                    Vector2Int at = host.At + DirOffsets[d];
+                    if (Rooms.ContainsKey(at)) continue;
+                    RoomController sec = CreateRoomNode(at, RoomType.SecretRoom), r = Rooms[host.At];
+                    Rooms[at] = sec;
+                    r.Neighbors[d] = sec;
+                    r.IsSecretConnection[d] = true;
                     int opp = (d + 2) % 4;
-                    sec.Neighbors[opp] = Rooms[c];
+                    sec.Neighbors[opp] = r;
                     sec.IsSecretConnection[opp] = true;
                     return;
                 }
@@ -346,6 +294,7 @@ namespace CrucibleOfEchoes
             if (nextRoom == null) return;
             CurrentRoom = nextRoom;
             IsPlayerInCorridor = false;
+            WakeAround(nextRoom);
 
             if (snapPlayerToCenter && PlayerController.Instance != null)
             {
@@ -361,6 +310,31 @@ namespace CrucibleOfEchoes
             }
 
             nextRoom.OnPlayerEntered();
+        }
+
+        // ---------------------------------------------------------------- 只留身边的房间
+        /// <summary>现在开着的房间。一层三十来间，远处的整间关掉，省下几万个物体。</summary>
+        private readonly HashSet<RoomController> _awake = new HashSet<RoomController>();
+        private readonly List<RoomController> _doze = new List<RoomController>();
+
+        /// <summary>打开这间和周围一圈（斜着的也算，走廊里看得见），关掉更远的。</summary>
+        private void WakeAround(RoomController mid)
+        {
+            _doze.Clear();
+            foreach (RoomController r in _awake)
+                if (r != null && Mathf.Max(Mathf.Abs(r.GridCoord.x - mid.GridCoord.x), Mathf.Abs(r.GridCoord.y - mid.GridCoord.y)) > 1) _doze.Add(r);
+            foreach (RoomController r in _doze) { r.gameObject.SetActive(false); _awake.Remove(r); }
+            for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                {
+                    if (!Rooms.TryGetValue(mid.GridCoord + new Vector2Int(x, y), out RoomController r) || (r.Type == RoomType.SecretRoom && !r.SecretRevealed) || !_awake.Add(r)) continue;
+                    r.gameObject.SetActive(true);
+                }
+            foreach (CorridorBridge c in Corridors)
+            {
+                bool on = c.Revealed && (_awake.Contains(c.RoomA) || _awake.Contains(c.RoomB));
+                if (c.RootGo.activeSelf != on) c.RootGo.SetActive(on);
+            }
         }
 
         public bool TryTeleportToClearedRoom(RoomController target)
@@ -436,6 +410,7 @@ namespace CrucibleOfEchoes
             EchoHusk.ActiveHusks.Clear();
 
             Rooms.Clear();
+            _awake.Clear();
             Corridors.Clear();
             CurrentRoom = null;
             if (_dungeonRoot != null) Destroy(_dungeonRoot.gameObject);

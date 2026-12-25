@@ -37,7 +37,7 @@ namespace CrucibleOfEchoes
             P(27, 40, "庙会", Finisher.Swarm, PayloadEffect.WallSlam, "打中敌人攒力，攒满后爆米花从伤口里蹦出来追人"),
             P(28, 42, "观星", Finisher.Volley, PayloadEffect.CritChain, "每开三枪，另一把枪也跟着开一枪"),
             P(29, 37, "盖印生效", Finisher.Drop, PayloadEffect.WallSlam, "打中敌人攒力，攒满后一方石印从天上盖下来", "s29"),
-            P(30, 34, "熔金", Finisher.Gold, PayloadEffect.TransmuteGold, "敌人多掉一枚铸币；身上铸币越多，伤害越高"),
+            P(30, 34, "熔金", Finisher.Gold, PayloadEffect.TransmuteGold, "敌人常会多掉一枚铸币；身上铸币越多，伤害越高"),
             P(31, 59, "晨钟暮鼓", Finisher.Ring, PayloadEffect.WallSlam, "每开五枪，钟声从你身边向四面荡开"),
             P(32, 49, "雷区", Finisher.Reap, PayloadEffect.IgniteBurn, "倒下的敌人会再炸一次"),
             P(35, 61, "六出飞花", Finisher.Volley, PayloadEffect.FrostChill, "每开三枪，另一把枪也跟着开一枪"),
@@ -171,7 +171,7 @@ namespace CrucibleOfEchoes
         {
             if (Active == null || b.Side) return;
             WeaponDefinition gun = PlayerController.Instance?.CurrentWeapon?.Def;
-            float need = Active.Kind switch { Finisher.Storm => 1.3f, Finisher.Swarm => 1.4f, Finisher.Pool => 1.2f, Finisher.Vortex => 2.0f, Finisher.Drop => 1.9f, _ => 0f };
+            float need = Active.Kind switch { Finisher.Storm => 1.3f, Finisher.Swarm => 1.4f, Finisher.Pool => 1.2f, Finisher.Vortex => 1.6f, Finisher.Drop => 1.9f, _ => 0f };
             if (gun == null || need <= 0f) return;
             _force += 1f / Mathf.Max(0.8f, gun.FireRate * gun.ProjectilesPerShot);
             if (_force < need) return;
@@ -197,7 +197,7 @@ namespace CrucibleOfEchoes
                     pm.SpawnHazardZone(at, 1.5f, 3.4f, 8f * Power, Active.Pay, Color.white, true);
                     break;
                 case Finisher.Vortex:
-                    pm.SpawnHazardZone(at, 1.9f, 1.8f, 9f * Power, Active.Pay, Color.white, true);
+                    pm.SpawnHazardZone(at, 1.9f, 1.8f, 8f * Power, Active.Pay, Color.white, true);
                     Swirls.Add(new Swirl { At = at, Left = 1.5f });
                     VfxManager.Instance?.SpawnShockwave(at, 3.6f, 0.4f, new Color(0.72f, 0.62f, 1f), 0.4f, 0.12f);
                     ProceduralAudioManager.Instance?.PlaySfx("dash_phase", 0.5f, 0.6f);
@@ -227,7 +227,7 @@ namespace CrucibleOfEchoes
                 ProceduralAudioManager.Instance?.PlaySfx("explosion", 0.35f, 1.3f);
                 ProjectileManager.Instance.DamageEnemiesInRadius(at, 2.4f, 26f * Power, Active.Pay);
             }
-            else if (Active.Kind == Finisher.Gold) GameManager.Instance?.AddCrucibleShards(1, at);
+            else if (Active.Kind == Finisher.Gold && Random.value < 0.4f) GameManager.Instance?.AddCrucibleShards(1, at);
         }
     }
 }

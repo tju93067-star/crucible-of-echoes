@@ -69,6 +69,7 @@ namespace CrucibleOfEchoes
                 case KeyCode.E: return g.buttonSouth.wasPressedThisFrame;
                 case KeyCode.Escape: return g.startButton.wasPressedThisFrame || (g.buttonEast.wasPressedThisFrame && MenuUp);
                 case KeyCode.Tab: return g.selectButton.wasPressedThisFrame;
+                case KeyCode.M: return !MenuUp && g.dpad.up.wasPressedThisFrame;
                 case KeyCode.R: return g.buttonWest.wasPressedThisFrame;
                 case KeyCode.F: return g.buttonNorth.wasPressedThisFrame;
                 case KeyCode.X: return g.rightShoulder.wasPressedThisFrame;

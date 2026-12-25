@@ -871,9 +871,11 @@ namespace CrucibleOfEchoes
             // 掉落铸币与特殊战利品
             if (GameManager.Instance != null)
             {
-                int shards = (IsMiniSplit ? 1 : Random.Range(1, 4)) * (IsElite ? 2 : 1) * (_goldTransmute ? 2 : 1);
-                GameManager.Instance.AddCrucibleShards(shards, transform.position);
-                GameManager.Instance.RecordMonsterKill(Definition.Id);
+                int shards = Balance.MobCoins(IsElite, IsMiniSplit, OwnerRoom != null ? OwnerRoom.Chamber : ChamberId.AshenFoundry) * (_goldTransmute ? 2 : 1);
+                if (_goldTransmute && shards == 0 && Random.value < 0.35f) shards = 1;
+                if (shards > 0) GameManager.Instance.AddCrucibleShards(shards, transform.position);
+                GameManager.Instance.RecordMonsterKill(Definition.Id, transform.position);
+                if (Badge != null) Codex.Light(Shelf.Mob, Codex.CrestBase + (int)Badge.Kind, transform.position + Vector3.up * 0.4f);
 
                 if (_vampiricMarked && Random.value < 0.14f && PlayerController.Instance != null)
                 {

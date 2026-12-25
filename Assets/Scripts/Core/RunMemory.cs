@@ -53,7 +53,8 @@ namespace CrucibleOfEchoes
             gm.SaveData.Last = new RunRecord
             {
                 Run = gm.SaveData.TotalRuns, Won = won, Stop = Mathf.Max(0, gm.RunRoute.Count - 1), Chamber = (int)gm.CurrentChamber,
-                Killer = won ? "" : HurtName, KillerBoss = won ? -1 : HurtBoss, KillerMob = won ? -1 : HurtMob,
+                Killer = won || (HurtBoss < 0 && HurtMob < 0) ? "" : HurtName, // 踩火、烫伤不算谁的手笔，圣所里的人就换一句话说
+                KillerBoss = won ? -1 : HurtBoss, KillerMob = won ? -1 : HurtMob,
                 Coins = gm.CrucibleShards, Vows = Vows.Degree, Ending = won ? (int)CrucibleOfEchoes.Ending.Picked : 0, Pair = pair != null ? pair.NameCn : ""
             };
         }
@@ -165,13 +166,13 @@ namespace CrucibleOfEchoes
         {
             "又来了？上回你的灰，还在我炉底没扫。", "上回你倒在第二段。这回，让我唱完。", "你的名字，老夫写过一遍了。笔画不多。", "又是那个抢拍的！上回第几拍倒的，自己记得吧？",
             "目标已存档。上次用时：很短。", "我说过，它很小，很暗。你怎么又亮了。", "你走以后，你的影子在我这儿发了芽。", "老客！上回你火候差点，这回多炖会儿！",
-            "上回你掉的铸币，本大王一枚没花，全供着呢！", "旧案未销。上次判的是死，你怎么还敢到场。", "上一次，你倒在这个时刻。正好，又到了。", "……又是你。……这次，别松手。"
+            "上回你掉的铸币，本大王一枚没花，全供着呢！", "旧案未销。上次判的是死，你怎么还敢到场。", "上一次，你倒在这个时刻。正好，又到了。", "又是你。名单上，我给你留了一行。"
         };
         private static readonly string[] Beaten =
         {
             "你拆过我一回。拼回来的时候，少了一颗钉。", "上次你打断了我的歌。没关系，我从头唱。", "上回让你涂了老夫的卷子。今日，重写！", "上次你赢在弱拍上。不算！重来！",
             "检索到败绩。已打补丁。", "我没看见那个结局。……你是怎么藏起来的？", "你把我踩碎了。碎了的，都长成了新的。", "上回掀我锅的就是你！今天拿你下锅！",
-            "还钱！上回你抢走的，本大王有账！", "你推翻过一次判决。此案，重审。", "我把表拨回去了。你赢的那次，没有发生过。", "……你回来了。……里面，还有人。"
+            "还钱！上回你抢走的，本大王有账！", "你推翻过一次判决。此案，重审。", "我把表拨回去了。你赢的那次，没有发生过。", "你开过一次门。门，自己又关上了。"
         };
         private static readonly Dictionary<int, (string Lost, string Won)> Again = new Dictionary<int, (string, string)>
         {
@@ -184,7 +185,7 @@ namespace CrucibleOfEchoes
         {
             PersistentSaveData sd = GameManager.Instance.SaveData;
             line = reply = null;
-            bool lost = sd.Last != null && sd.Last.Run > 0 && !sd.Last.Won && sd.Last.KillerBoss == boss, won = sd.BossesBeaten.Contains(boss);
+            bool lost = sd.Last != null && sd.Last.Run > 0 && !sd.Last.Won && LastBoss.Root(sd.Last.KillerBoss) == boss, won = sd.BossesBeaten.Contains(boss);
             if (!lost && !(won && sd.TotalRuns % 2 == 0)) return false; // 赢过的，隔一趟提一次
             line = lost ? Grudge[boss] : Beaten[boss];
             if (Again.TryGetValue(hero, out var a)) reply = lost ? a.Lost : a.Won;

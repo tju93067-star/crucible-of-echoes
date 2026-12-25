@@ -11,7 +11,7 @@ namespace CrucibleOfEchoes
     /// • 《挺进地牢》裂口式可自由漫步主城轻量级顶部圣所铭牌（无遮挡展示整座2D圣所与篝火、NPC、木人桩、北侧深渊楼梯）
     /// • 底部鎏金 RPG 角色肖像剧情对话与多分支选择框（支持打字机逐字浮现、支线剧情、神匠淬炼、角色化身切换、升降梯选层）
     /// • 换层过场见 ChapterCard：黑幕合拢，刀口里露出下一层的版画
-    /// • 局内战斗 HUD 与 3x4 像素图鉴卡片画廊【万象宝鉴】
+    /// • 局内战斗 HUD；图鉴见 CodexScreen，残页见 NotePage
     /// </summary>
     public class GameHUD : MonoBehaviour
     {
@@ -19,20 +19,17 @@ namespace CrucibleOfEchoes
 
         public bool ShowCodexOverlay
         {
-            get => _codexModalRoot != null && _codexModalRoot.activeSelf;
+            get => CodexScreen.IsOpen;
             set
             {
-                if (_codexModalRoot != null && _codexModalRoot.activeSelf != value)
-                {
-                    _codexModalRoot.SetActive(value);
-                    if (value) RefreshCodexGrid();
-                }
+                if (value) CodexScreen.Instance?.Open();
+                else CodexScreen.Instance?.Close();
             }
         }
 
         public bool IsDialogueOpen => (_dialogueRoot != null && _dialogueRoot.activeSelf) || HeroSelectScreen.IsOpen || BossIntro.IsOpen || MenuOpen || ChapterCard.IsOpen;
         /// <summary>标题、暂停、设置任意一个开着。</summary>
-        public static bool MenuOpen => TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || Ending.IsOpen;
+        public static bool MenuOpen => TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || Ending.IsOpen || NotePage.IsOpen;
         public bool IsSceneTransitioning => ChapterCard.IsOpen;
 
         public bool IsPointerOverInteractiveOverlay =>
@@ -43,7 +40,6 @@ namespace CrucibleOfEchoes
         private GameObject _hubHudRoot;
         private GameObject _hudRoot;
         private GameObject _dialogueRoot;
-        private GameObject _codexModalRoot;
         private GameObject _endScreenRoot;
 
         // ===== 可漫步主城【拾烬圣所】轻量级顶部/底部指引栏 =====
@@ -117,6 +113,7 @@ namespace CrucibleOfEchoes
             public Image Portrait;
             public Image Fill;
             public Text NameLabel;
+            public Image[] Pips;
         }
         private readonly List<BossBarSlot> _bossBars = new List<BossBarSlot>();
 
@@ -139,34 +136,6 @@ namespace CrucibleOfEchoes
         private float _toastTimer;
 
         // ===== 万象宝鉴 (3x4 像素图鉴卡片画廊) =====
-        private int _codexTab;
-        private int _codexFamilyFilter = -1;
-        private int _codexPage;
-        private string _codexSearch = "";
-        private InputField _codexSearchInput;
-        private readonly List<Image> _codexTabBgs = new List<Image>();
-        private GameObject _codexFamilyBar;
-        private readonly List<Image> _codexFamilyBtnBgs = new List<Image>();
-        private Text _codexPageLabel;
-        private Text _godModeBtnLabel;
-        private GameObject _returnSanctuaryBtnGo;
-        private GameObject _godModeBtnGo;
-
-        private class CodexCardWidget
-        {
-            public GameObject Root;
-            public Image IconA;
-            public Image IconB;
-            public Text Title;
-            public Text Meta;
-            public Text Lore;
-            public GameObject ActionBtnGo;
-            public Text ActionBtnLabel;
-            public Action PendingAction;
-        }
-        private readonly List<CodexCardWidget> _codexCards = new List<CodexCardWidget>(12);
-        private int _codexTotalPages = 1;
-
 
         private bool _crosshairActive;
 
@@ -322,7 +291,8 @@ namespace CrucibleOfEchoes
             BuildInGameHud(_canvas.transform);
             BuildRpgDialogueOverlay(_canvas.transform);
             _endScreenRoot = RunEnd.Create(_canvas.transform);
-            BuildCodexModal(_canvas.transform);
+            CodexScreen.Create(_canvas.transform);
+            NotePage.Create(_canvas.transform);
             HeroSelectScreen.Create(_canvas.transform);
             BossIntro.Create(_canvas.transform);
             BuildTextToggle(_canvas.transform);
@@ -597,7 +567,7 @@ namespace CrucibleOfEchoes
             _reloadCursorRt.gameObject.AddComponent<Image>().color = Color.white;
             _reloadBarGo.SetActive(false);
 
-            // 双王组合血条
+            // 首领血条
             RectTransform bossArea = CrucibleUIBuilder.CreateRect("BossEncounterCluster", hud,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(720f, 165f));
             _bossClusterGo = bossArea.gameObject;
@@ -609,7 +579,7 @@ namespace CrucibleOfEchoes
             _bossComboTitleText = CrucibleUIBuilder.CreateText("ComboTitle", comboCrest.transform, "", 18, CrucibleUIBuilder.GoldBright,
                 TextAnchor.MiddleCenter, FontStyle.Bold, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, true);
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 1; i++)
             {
                 Image barBg = CrucibleUIBuilder.CreateSlicedPanel($"BossBar_{i}", bossArea, CrucibleUIBuilder.FrameObsidianGold,
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f - i * 44f), new Vector2(680f, 38f));
@@ -630,7 +600,15 @@ namespace CrucibleOfEchoes
                     TextAnchor.MiddleCenter, FontStyle.Bold,
                     new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(18f, 0f), new Vector2(-36f, 0f), true);
 
-                _bossBars.Add(new BossBarSlot { Root = barBg.gameObject, Portrait = port, Fill = hpFill, NameLabel = nm });
+                var pips = new Image[LastBoss.Stages]; // 最终首领有三段，挂在血条右边的小菱形
+                for (int k = 0; k < pips.Length; k++)
+                {
+                    RectTransform rim = CrucibleUIBuilder.CreateRect("Pip" + k, barBg.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(22f + k * 26f, 0f), new Vector2(17f, 17f));
+                    rim.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                    rim.gameObject.AddComponent<Image>().color = new Color(0.075f, 0.055f, 0.105f, 0.95f);
+                    pips[k] = CrucibleUIBuilder.CreateRect("In", rim, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, -6f)).gameObject.AddComponent<Image>();
+                }
+                _bossBars.Add(new BossBarSlot { Root = barBg.gameObject, Portrait = port, Fill = hpFill, NameLabel = nm, Pips = pips });
             }
             _bossClusterGo.SetActive(false);
 
@@ -723,460 +701,6 @@ namespace CrucibleOfEchoes
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), pos + new Vector2(30f, 1f), new Vector2(68f, 26f), true);
             OneLine(val);
             return val;
-        }
-
-        // =====================================================================
-        // 5. 万象宝鉴 3x4 像素图鉴卡片画廊 & 结算界面
-        // =====================================================================
-        private void BuildCodexModal(Transform root)
-        {
-            RectTransform modalDim = CrucibleUIBuilder.StretchRect("CodexModalBackdrop", root);
-            _codexModalRoot = modalDim.gameObject;
-            PadFocus.Attach(_codexModalRoot, false);
-            modalDim.gameObject.AddComponent<Image>().color = new Color(0.02f, 0.015f, 0.04f, 0.86f);
-
-            Image win = CrucibleUIBuilder.CreateSlicedPanel("CodexWindow", modalDim, CrucibleUIBuilder.FrameObsidianGold,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1740f, 960f));
-
-            CrucibleUIBuilder.CreateText("Title", win.transform, "万象宝鉴", 26, CrucibleUIBuilder.GoldBright,
-                TextAnchor.MiddleLeft, FontStyle.Bold,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -18f), new Vector2(680f, 38f), true);
-
-            Button gmBtn = CrucibleUIBuilder.CreateStyledButton("BtnGodMode", win.transform, "无敌试武: 关", 15, CrucibleUIBuilder.FrameBtnSlate,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-336f, -16f), new Vector2(158f, 42f),
-                () =>
-                {
-                    if (PlayerController.Instance != null)
-                    {
-                        PlayerController.Instance.GodModeSandbox = !PlayerController.Instance.GodModeSandbox;
-                        GameManager.Instance.TestRun = true;
-                        RefreshCodexGrid();
-                    }
-                }, out _godModeBtnLabel);
-            _godModeBtnGo = gmBtn.gameObject;
-
-            Button retBtn = CrucibleUIBuilder.CreateStyledButton("BtnReturnHub", win.transform, "归返拾烬圣所", 15, CrucibleUIBuilder.FrameBtnEmber,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-170f, -16f), new Vector2(154f, 42f),
-                () =>
-                {
-                    ShowCodexOverlay = false;
-                    GameManager.Instance.ReturnToSanctuary();
-                }, out _);
-            _returnSanctuaryBtnGo = retBtn.gameObject;
-
-            CrucibleUIBuilder.CreateStyledButton("BtnClose", win.transform, "关闭 [Tab]", 15, CrucibleUIBuilder.FrameBtnEmerald,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -16f), new Vector2(134f, 42f),
-                () =>
-                {
-                    ShowCodexOverlay = false;
-                    if (GameManager.Instance != null) GameManager.Instance.IsPaused = false;
-                }, out Text shut);
-            KeyText.Bind(shut, "关闭 [{0}]", "Tab", "B", "○");
-
-            string[] tabNames =
-            {
-                $"百器谱 ({WeaponCatalog.All.Count})",
-                $"饰品法器 ({RelicCatalog.All.Count})",
-                $"妄象孽物 ({MonsterAndBossCatalog.AllMonsters.Count})",
-                $"双王 ({MonsterAndBossCatalog.AllCombos.Count})",
-                $"合璧 ({GunPairs.All.Length})",
-                $"炉印 ({Marks.All.Length})"
-            };
-            for (int t = 0; t < tabNames.Length; t++)
-            {
-                int tabIdx = t;
-                Button tb = CrucibleUIBuilder.CreateStyledButton($"Tab_{t}", win.transform, tabNames[t], 16, CrucibleUIBuilder.FrameCardIdle,
-                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f + t * 204f, -70f), new Vector2(192f, 44f),
-                    () =>
-                    {
-                        _codexTab = tabIdx;
-                        _codexPage = 0;
-                        RefreshCodexGrid();
-                    }, out _);
-                _codexTabBgs.Add(tb.GetComponent<Image>());
-            }
-
-            Image searchBox = CrucibleUIBuilder.CreateSlicedPanel("SearchFieldBg", win.transform, CrucibleUIBuilder.FrameCardIdle,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -70f), new Vector2(360f, 44f));
-            _codexSearchInput = searchBox.gameObject.AddComponent<InputField>();
-            Text ph = CrucibleUIBuilder.CreateText("Placeholder", searchBox.transform, "输入名称或词条搜索…", 15, CrucibleUIBuilder.TextMuted,
-                TextAnchor.MiddleLeft, FontStyle.Italic, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-28f, -8f));
-            Text inpTxt = CrucibleUIBuilder.CreateText("InputText", searchBox.transform, "", 15, Color.white,
-                TextAnchor.MiddleLeft, FontStyle.Normal, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-28f, -8f));
-            _codexSearchInput.placeholder = ph;
-            _codexSearchInput.textComponent = inpTxt;
-            _codexSearchInput.onValueChanged.AddListener(val =>
-            {
-                _codexSearch = val ?? "";
-                _codexPage = 0;
-                RefreshCodexGrid();
-            });
-
-            RectTransform famBar = CrucibleUIBuilder.CreateRect("WeaponFamilyFilterBar", win.transform,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(-56f, 36f));
-            _codexFamilyBar = famBar.gameObject;
-            for (int f = -1; f < 8; f++)
-            {
-                int famVal = f;
-                string lbl = f < 0 ? "全部八系" : LoreAndClassesDatabase.GetFamilyNameCn((WeaponFamily)f);
-                Button fb = CrucibleUIBuilder.CreateStyledButton($"Fam_{f}", famBar, lbl, 14, CrucibleUIBuilder.FrameCardIdle,
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2((f + 1) * 132f, 0f), new Vector2(124f, 34f),
-                    () =>
-                    {
-                        _codexFamilyFilter = famVal;
-                        _codexPage = 0;
-                        RefreshCodexGrid();
-                    }, out _);
-                _codexFamilyBtnBgs.Add(fb.GetComponent<Image>());
-            }
-
-            for (int i = 0; i < 12; i++)
-            {
-                int col = i % 3;
-                int row = i / 3;
-                Vector2 cardPos = new Vector2(28f + col * 566f, -172f - row * 176f);
-                Image cBg = CrucibleUIBuilder.CreateSlicedPanel($"CodexCard_{i}", win.transform, CrucibleUIBuilder.FrameCardIdle,
-                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), cardPos, new Vector2(552f, 164f));
-
-                Image iconPed = CrucibleUIBuilder.CreateSlicedPanel("SpritePedestal", cBg.transform, CrucibleUIBuilder.FrameObsidianGold,
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(118f, 132f));
-
-                Image icA = CrucibleUIBuilder.CreateSpriteIcon("IconA", iconPed.transform, PixelArtFactory.GetHudIconSprite("cinder"),
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(92f, 68f));
-                Image icB = CrucibleUIBuilder.CreateSpriteIcon("IconB", iconPed.transform, PixelArtFactory.GetHudIconSprite("cinder"),
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(24f, -18f), new Vector2(58f, 58f));
-                icB.gameObject.SetActive(false);
-
-                Text cTitle = CrucibleUIBuilder.CreateText("Title", cBg.transform, "", 18, CrucibleUIBuilder.GoldBright,
-                    TextAnchor.MiddleLeft, FontStyle.Bold,
-                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(146f, -12f), new Vector2(-160f, 28f), true);
-
-                Text cMeta = CrucibleUIBuilder.CreateText("Meta", cBg.transform, "", 13, CrucibleUIBuilder.CyanGlow,
-                    TextAnchor.MiddleLeft, FontStyle.Bold,
-                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(146f, -42f), new Vector2(-160f, 22f));
-
-                Text cLore = CrucibleUIBuilder.CreateText("Lore", cBg.transform, "", 13, CrucibleUIBuilder.TextMuted,
-                    TextAnchor.UpperLeft, FontStyle.Normal,
-                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(146f, -68f), new Vector2(-160f, 56f));
-
-                CodexCardWidget widget = new CodexCardWidget
-                {
-                    Root = cBg.gameObject,
-                    IconA = icA,
-                    IconB = icB,
-                    Title = cTitle,
-                    Meta = cMeta,
-                    Lore = cLore
-                };
-
-                Button actBtn = CrucibleUIBuilder.CreateStyledButton("ActionBtn", cBg.transform, "装备试射", 13, CrucibleUIBuilder.FrameBtnEmerald,
-                    new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-14f, 10f), new Vector2(142f, 34f),
-                    () => widget.PendingAction?.Invoke(), out Text actLbl);
-                widget.ActionBtnGo = actBtn.gameObject;
-                widget.ActionBtnLabel = actLbl;
-
-                _codexCards.Add(widget);
-            }
-
-            CrucibleUIBuilder.CreateStyledButton("PrevPage", win.transform, "◂ 上一页", 16, CrucibleUIBuilder.FrameBtnSlate,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 18f), new Vector2(140f, 44f),
-                () => { _codexPage = (_codexPage - 1 + _codexTotalPages) % Mathf.Max(1, _codexTotalPages); RefreshCodexGrid(); }, out _);
-
-            _codexPageLabel = CrucibleUIBuilder.CreateText("PageInfo", win.transform, "第 1 / 27 页", 17, CrucibleUIBuilder.GoldBright,
-                TextAnchor.MiddleCenter, FontStyle.Bold,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(210f, 44f));
-
-            CrucibleUIBuilder.CreateStyledButton("NextPage", win.transform, "下一页 ▸", 16, CrucibleUIBuilder.FrameBtnSlate,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(190f, 18f), new Vector2(140f, 44f),
-                () => { _codexPage = (_codexPage + 1) % Mathf.Max(1, _codexTotalPages); RefreshCodexGrid(); }, out _);
-        }
-
-        /// <summary>正式出征时试枪会让这一局不给奖励，按下去之前就写明白。</summary>
-        private static string TestTag(string act) => GameManager.Instance != null && GameManager.Instance.IsInRun && !GameManager.Instance.TestRun ? act + " · 不计奖" : act;
-
-        private void RefreshCodexGrid()
-        {
-            if (_codexModalRoot == null) return;
-            bool inRun = GameManager.Instance != null && GameManager.Instance.IsInRun;
-            bool canEquip = PlayerController.Instance != null; // 主城试武靶场与地牢内均可直接换枪试射！
-            _godModeBtnGo.SetActive(inRun);
-            _returnSanctuaryBtnGo.SetActive(inRun);
-            if (inRun && PlayerController.Instance != null)
-                _godModeBtnLabel.text = PlayerController.Instance.GodModeSandbox ? "✦ 无敌试武: 开启" : TestTag("无敌试武");
-
-            for (int t = 0; t < _codexTabBgs.Count; t++)
-                _codexTabBgs[t].sprite = (t == _codexTab) ? CrucibleUIBuilder.FrameCardSelected : CrucibleUIBuilder.FrameCardIdle;
-
-            _codexFamilyBar.SetActive(_codexTab == 0);
-            if (_codexTab == 0)
-            {
-                for (int f = 0; f < _codexFamilyBtnBgs.Count; f++)
-                    _codexFamilyBtnBgs[f].sprite = (f - 1 == _codexFamilyFilter) ? CrucibleUIBuilder.FrameCardSelected : CrucibleUIBuilder.FrameCardIdle;
-            }
-
-            if (_codexTab == 0) PopulateWeaponCodexCards(canEquip);
-            else if (_codexTab == 1) PopulateRelicCodexCards(inRun);
-            else if (_codexTab == 2) PopulateMonsterCodexCards();
-            else if (_codexTab == 3) PopulateBossComboCodexCards(inRun);
-            else if (_codexTab == 4) PopulatePairCards(canEquip);
-            else PopulateMarkCards();
-        }
-
-        private void PopulateWeaponCodexCards(bool canEquip)
-        {
-            List<WeaponDefinition> list = new List<WeaponDefinition>();
-            foreach (var w in WeaponCatalog.All)
-            {
-                if (_codexFamilyFilter >= 0 && (int)w.Family != _codexFamilyFilter) continue;
-                if (!string.IsNullOrEmpty(_codexSearch) && !w.NameCn.Contains(_codexSearch) && !w.LoreCn.Contains(_codexSearch)) continue;
-                list.Add(w);
-            }
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
-            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 把)";
-
-            int start = _codexPage * 12;
-            for (int i = 0; i < 12; i++)
-            {
-                var card = _codexCards[i];
-                int idx = start + i;
-                if (idx >= list.Count) { card.Root.SetActive(false); continue; }
-                card.Root.SetActive(true);
-
-                WeaponDefinition w = list[idx];
-                card.IconA.rectTransform.anchoredPosition = Vector2.zero;
-                card.IconA.rectTransform.sizeDelta = new Vector2(96f, 54f);
-                card.IconA.sprite = PixelArtFactory.GetWeaponSprite(w);
-                card.IconB.gameObject.SetActive(false);
-                card.Title.text = $"#{w.Id:D3}  {w.NameCn}";
-                card.Title.color = PixelArtFactory.GetRarityColor(w.Rarity);
-                card.Meta.text = $"{LoreAndClassesDatabase.GetRarityNameCn(w.Rarity)} · {LoreAndClassesDatabase.GetFamilyNameCn(w.Family)}  |  伤:{w.BaseDamage * Difficulty.Damage:0.#}  速:{w.FireRate}/s  匣:{w.MagazineSize}";
-                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, w.LoreCn, 15, 13);
-                card.ActionBtnGo.SetActive(canEquip);
-                card.ActionBtnLabel.text = TestTag("装备试射");
-                card.PendingAction = () =>
-                {
-                    PlayerController.Instance?.AcquireWeapon(w);
-                    if (GameManager.Instance != null && GameManager.Instance.IsInRun) GameManager.Instance.TestRun = true;
-                    ShowCodexOverlay = false;
-                    if (GameManager.Instance != null) GameManager.Instance.IsPaused = false;
-                };
-            }
-        }
-
-        private void PopulatePairCards(bool canEquip)
-        {
-            var list = new List<GunPairs.Pair>();
-            foreach (GunPairs.Pair p in GunPairs.All)
-            {
-                string names = p.NameCn + WeaponCatalog.Get(p.A).NameCn + WeaponCatalog.Get(p.B).NameCn + p.Text;
-                if (string.IsNullOrEmpty(_codexSearch) || names.Contains(_codexSearch)) list.Add(p);
-            }
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
-            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 对)";
-            for (int i = 0; i < 12; i++)
-            {
-                var card = _codexCards[i];
-                int idx = _codexPage * 12 + i;
-                card.Root.SetActive(idx < list.Count);
-                if (idx >= list.Count) continue;
-                GunPairs.Pair p = list[idx];
-                WeaponDefinition a = WeaponCatalog.Get(p.A), b = WeaponCatalog.Get(p.B);
-                card.IconA.rectTransform.anchoredPosition = new Vector2(0f, 28f);
-                card.IconA.rectTransform.sizeDelta = new Vector2(96f, 50f);
-                card.IconA.sprite = PixelArtFactory.GetWeaponSprite(a);
-                card.IconB.gameObject.SetActive(true);
-                card.IconB.rectTransform.anchoredPosition = new Vector2(0f, -28f);
-                card.IconB.rectTransform.sizeDelta = new Vector2(96f, 50f);
-                card.IconB.sprite = PixelArtFactory.GetWeaponSprite(b);
-                card.Title.text = p.NameCn;
-                card.Title.color = CrucibleUIBuilder.GoldBright;
-                card.Meta.text = $"{a.NameCn} ＋ {b.NameCn}";
-                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, $"两把都背着就生效，伤害加两成半。{p.Text}。", 15, 13);
-                card.ActionBtnGo.SetActive(canEquip);
-                card.ActionBtnLabel.text = TestTag("一起试射");
-                card.PendingAction = () =>
-                {
-                    PlayerController.Instance?.AcquireWeapon(a, true);
-                    PlayerController.Instance?.AcquireWeapon(b);
-                    if (GameManager.Instance != null && GameManager.Instance.IsInRun) GameManager.Instance.TestRun = true;
-                    ShowCodexOverlay = false;
-                    if (GameManager.Instance != null) GameManager.Instance.IsPaused = false;
-                };
-            }
-        }
-
-        private void PopulateMarkCards()
-        {
-            var list = new List<MarkDefinition>();
-            foreach (MarkDefinition m in Marks.All) if (string.IsNullOrEmpty(_codexSearch) || m.NameCn.Contains(_codexSearch) || m.Text.Contains(_codexSearch)) list.Add(m);
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
-            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 张)";
-            for (int i = 0; i < 12; i++)
-            {
-                var card = _codexCards[i];
-                int idx = _codexPage * 12 + i;
-                card.Root.SetActive(idx < list.Count);
-                if (idx >= list.Count) continue;
-                MarkDefinition m = list[idx];
-                card.IconA.rectTransform.anchoredPosition = Vector2.zero;
-                card.IconA.rectTransform.sizeDelta = new Vector2(96f, 122f);
-                card.IconA.sprite = MarkPicker.Face(m);
-                card.IconB.gameObject.SetActive(false);
-                card.Title.text = m.NameCn;
-                card.Title.color = Color.Lerp(MarkPicker.SuitColor(m.Suit), Color.white, 0.3f);
-                card.Meta.text = Marks.Has(m.Id) ? "这一局已经烙上" : "器灵之火里，三张选一张";
-                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, m.Text, 16, 13);
-                card.ActionBtnGo.SetActive(false);
-            }
-        }
-
-        private void PopulateRelicCodexCards(bool inRun)
-        {
-            List<RelicDefinition> list = new List<RelicDefinition>();
-            foreach (var r in RelicCatalog.All)
-            {
-                if (!string.IsNullOrEmpty(_codexSearch) && !r.NameCn.Contains(_codexSearch) && !r.DescriptionCn.Contains(_codexSearch)) continue;
-                list.Add(r);
-            }
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
-            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 件)";
-
-            int start = _codexPage * 12;
-            for (int i = 0; i < 12; i++)
-            {
-                var card = _codexCards[i];
-                int idx = start + i;
-                if (idx >= list.Count) { card.Root.SetActive(false); continue; }
-                card.Root.SetActive(true);
-
-                RelicDefinition r = list[idx];
-                card.IconA.rectTransform.anchoredPosition = Vector2.zero;
-                card.IconA.rectTransform.sizeDelta = new Vector2(64f, 64f);
-                card.IconA.sprite = PixelArtFactory.GetRelicSprite(r);
-                card.IconB.gameObject.SetActive(false);
-                card.Title.text = $"#{r.Id:D3}  {r.NameCn}";
-                card.Title.color = PixelArtFactory.GetRarityColor(r.Rarity);
-                card.Meta.text = $"{(r.IsActive ? "【主动充能法器】" : "【被动秘宝饰品】")}  ·  {LoreAndClassesDatabase.GetRarityNameCn(r.Rarity)}";
-                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, r.DescriptionCn, 15, 13);
-                card.ActionBtnGo.SetActive(inRun);
-                card.ActionBtnLabel.text = TestTag("穿戴试用");
-                card.PendingAction = () =>
-                {
-                    PlayerController.Instance?.AcquireRelic(r);
-                    GameManager.Instance.TestRun = true;
-                    RefreshCodexGrid();
-                };
-            }
-        }
-
-        private static readonly string[] Habit = { "游走射击", "蓄力猛冲", "定点旋转弹幕", "瞄准狙击", "召唤仆从", "举盾推进", "死后分裂", "瞬移背刺", "抛射轰炸", "伪装成宝箱", "鼓舞同伴", "冲上来自爆", "螺旋弹幕", "护卫球环绕", "牵引与排斥", "分身换位" };
-
-        private void PopulateMonsterCodexCards()
-        {
-            List<MonsterDefinition> list = new List<MonsterDefinition>();
-            foreach (var m in MonsterAndBossCatalog.AllMonsters)
-            {
-                if (!string.IsNullOrEmpty(_codexSearch) && !m.NameCn.Contains(_codexSearch) && !m.LoreCn.Contains(_codexSearch)) continue;
-                list.Add(m);
-            }
-            // 前五张是精英的纹章，后面才是一只只的怪
-            var crests = new List<int>();
-            for (int k = 0; k < EliteCrest.Book.Length; k++)
-                if (string.IsNullOrEmpty(_codexSearch) || "精英纹章".Contains(_codexSearch) || EliteCrest.Book[k].Name.Contains(_codexSearch) || EliteCrest.Book[k].Text.Contains(_codexSearch)) crests.Add(k);
-            int total = crests.Count + list.Count;
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(total / 12f));
-            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {total} 种)";
-
-            int start = _codexPage * 12;
-            for (int i = 0; i < 12; i++)
-            {
-                var card = _codexCards[i];
-                int idx = start + i;
-                if (idx >= total) { card.Root.SetActive(false); continue; }
-                card.Root.SetActive(true);
-
-                if (idx < crests.Count)
-                {
-                    int k = crests[idx];
-                    card.IconA.rectTransform.anchoredPosition = Vector2.zero;
-                    card.IconA.rectTransform.sizeDelta = new Vector2(84f, 84f);
-                    card.IconA.sprite = EliteCrest.Face(k);
-                    card.IconB.gameObject.SetActive(false);
-                    card.Title.text = "精英 · " + EliteCrest.Book[k].Name;
-                    card.Title.color = Color.Lerp(EliteCrest.ToneOf(k), Color.white, 0.25f);
-                    card.Meta.text = EliteCrest.Book[k].Look;
-                    card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, EliteCrest.Book[k].Text, 16, 13);
-                    card.ActionBtnGo.SetActive(false);
-                    continue;
-                }
-                MonsterDefinition m = list[idx - crests.Count];
-                card.IconA.rectTransform.anchoredPosition = Vector2.zero;
-                card.IconA.rectTransform.sizeDelta = new Vector2(78f, 78f);
-                card.IconA.sprite = MobRig.Icon(m);
-                card.IconB.gameObject.SetActive(false);
-                card.Title.text = $"#{m.Id:D3}  {m.NameCn}";
-                card.Title.color = Color.Lerp(m.EyeOrCoreColor, Color.white, 0.35f);
-                card.Meta.text = $"{LoreAndClassesDatabase.GetChamberNameCn(m.Chamber)}  |  生命:{m.MaxHp}  打法:{Habit[(int)m.Archetype]}";
-                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, m.LoreCn, 18, 13);
-                card.ActionBtnGo.SetActive(false);
-            }
-        }
-
-        private void PopulateBossComboCodexCards(bool inRun)
-        {
-            List<BossComboDefinition> list = new List<BossComboDefinition>();
-            foreach (var c in MonsterAndBossCatalog.AllCombos)
-            {
-                if (!string.IsNullOrEmpty(_codexSearch) && !c.ComboTitleCn.Contains(_codexSearch) && !c.DescriptionCn.Contains(_codexSearch)) continue;
-                list.Add(c);
-            }
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
-            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 对)";
-
-            int start = _codexPage * 12;
-            for (int i = 0; i < 12; i++)
-            {
-                var card = _codexCards[i];
-                int idx = start + i;
-                if (idx >= list.Count) { card.Root.SetActive(false); continue; }
-                card.Root.SetActive(true);
-
-                BossComboDefinition c = list[idx];
-                BossDefinition bA = MonsterAndBossCatalog.GetBoss(c.BossAId);
-                BossDefinition bB = MonsterAndBossCatalog.GetBoss(c.BossBId);
-
-                card.IconA.rectTransform.anchoredPosition = new Vector2(-18f, 14f);
-                card.IconA.rectTransform.sizeDelta = new Vector2(68f, 68f);
-                card.IconA.sprite = BossRig.Face(bA.Id);
-
-                card.IconB.gameObject.SetActive(true);
-                card.IconB.rectTransform.anchoredPosition = new Vector2(24f, -18f);
-                card.IconB.rectTransform.sizeDelta = new Vector2(58f, 58f);
-                card.IconB.sprite = BossRig.Face(bB.Id);
-
-                card.Title.text = $"#{int.Parse(c.ComboId.Substring(4)):D3}  {c.ComboTitleCn}";
-                card.Title.color = CrucibleUIBuilder.GoldBright;
-                card.Meta.text = $"{c.ComboSubtitleCn}  ▸  觉醒：{c.FusionEnrageTitleCn}";
-                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, c.DescriptionCn, 15, 13);
-                card.ActionBtnGo.SetActive(inRun);
-                card.ActionBtnLabel.text = TestTag("召唤挑战");
-                card.PendingAction = () =>
-                {
-                    if (DungeonGenerator.Instance?.CurrentRoom != null)
-                    {
-                        ShowCodexOverlay = false;
-                        GameManager.Instance.IsPaused = false;
-                        GameManager.Instance.TestRun = true;
-                        BossController.SpawnBossCombination(c, DungeonGenerator.Instance.CurrentRoom, (int)GameManager.Instance.CurrentChamber);
-                    }
-                };
-            }
         }
 
         // =====================================================================
@@ -1291,7 +815,7 @@ namespace CrucibleOfEchoes
             }
 
             // 按 H 开关文字；在图鉴里打字搜索时不响应
-            if (Keys.Down(KeyCode.H) && !MenuOpen && !(_codexSearchInput != null && _codexSearchInput.isFocused)) ScreenText.On = !ScreenText.On;
+            if (Keys.Down(KeyCode.H) && !MenuOpen) ScreenText.On = !ScreenText.On;
             bool eye = (inSanctuary || inRun) && !IsDialogueOpen && !ShowCodexOverlay;
             if (_eyeRt.gameObject.activeSelf != eye) _eyeRt.gameObject.SetActive(eye);
 
@@ -1416,9 +940,7 @@ namespace CrucibleOfEchoes
             if (hasBoss)
             {
                 var firstBoss = BossController.ActiveBosses[0];
-                _bossComboTitleText.text = firstBoss.ActiveCombo != null
-                    ? $"{firstBoss.ActiveCombo.ComboTitleCn}  ({firstBoss.ActiveCombo.ComboSubtitleCn})"
-                    : firstBoss.Definition.TitleCn;
+                _bossComboTitleText.text = firstBoss.Definition.TitleCn;
 
                 for (int i = 0; i < _bossBars.Count; i++)
                 {
@@ -1433,16 +955,24 @@ namespace CrucibleOfEchoes
                     slot.Portrait.sprite = BossRig.Face(b.Definition.Id);
                     slot.Fill.fillAmount = Mathf.Clamp01(b.CurrentHp / Mathf.Max(1f, b.MaxHp));
                     slot.Fill.color = b.IsEnragedFusion ? new Color(1f, 0.22f, 0.48f) : Color.Lerp(b.Definition.PrimaryColor, new Color(0.95f, 0.2f, 0.28f), 0.35f);
-                    slot.NameLabel.text = b.IsEnragedFusion
-                        ? $"{b.ActiveCombo?.FusionEnrageTitleCn ?? b.Definition.NameCn}   ({b.CurrentHp:F0} / {b.MaxHp:F0})"
-                        : $"{b.Definition.NameCn} · {b.Definition.TitleCn}   ({b.CurrentHp:F0} / {b.MaxHp:F0})";
+                    slot.NameLabel.text = $"{b.Definition.NameCn}   ({b.CurrentHp:F0} / {b.MaxHp:F0})";
+                    if (b.Finale != null && b.Finale.Exposed) slot.Fill.color = Color.Lerp(slot.Fill.color, new Color(1f, 0.86f, 0.4f), 0.5f + 0.5f * Mathf.Sin(Time.time * 14f));
+                    for (int k = 0; k < slot.Pips.Length; k++)
+                    {
+                        GameObject rim = slot.Pips[k].transform.parent.gameObject;
+                        if (rim.activeSelf != (b.Finale != null)) rim.SetActive(b.Finale != null);
+                        if (b.Finale != null) slot.Pips[k].color = k < b.Finale.Stage ? new Color(0.28f, 0.24f, 0.32f) : k == b.Finale.Stage ? new Color(1f, 0.82f, 0.36f) : new Color(0.86f, 0.24f, 0.28f);
+                    }
                 }
             }
 
             UpdateMinimapIfDirty();
         }
 
-        private const int MapCols = 6, MapRows = 5;
+        /// <summary>平时只看身边几间，按 M 展开整层。</summary>
+        public bool WideMap;
+        private int MapCols => WideMap ? 15 : 7;
+        private int MapRows => WideMap ? 13 : 5;
 
         /// <summary>地图框只框住已经知道的房间，走得越多框越大；放不下时跟着当前房间移动。</summary>
         private Vector2 FitMap(RoomController cur)
@@ -1460,7 +990,7 @@ namespace CrucibleOfEchoes
         private static bool OnMap(RoomController rm)
         {
             if (rm == null || (rm.Type == RoomType.SecretRoom && !rm.SecretRevealed)) return false;
-            if (rm.Visited) return true;
+            if (rm.Visited || rm.Charted) return true;
             for (int d = 0; d < 4; d++)
                 if (rm.Neighbors[d] != null && rm.Neighbors[d].Visited && !rm.IsSecretConnection[d]) return true;
             return false;
@@ -1480,9 +1010,12 @@ namespace CrucibleOfEchoes
             foreach (var kv in DungeonGenerator.Instance.Rooms)
             {
                 if (kv.Value.Visited) stateHash += 1;
+                if (kv.Value.Charted) stateHash += 7000;
                 if (kv.Value.Cleared) stateHash += 10;
                 if (kv.Value.SecretRevealed) stateHash += 100;
             }
+            if (WideMap && (cur == null || cur.DoorsLocked)) WideMap = false; // 开打就收起来
+            if (WideMap) stateHash += 1000000;
             if (cur == _lastMinimapRoom && stateHash == _lastClearedCount) return;
             _lastMinimapRoom = cur;
             _lastClearedCount = stateHash;
@@ -1504,7 +1037,7 @@ namespace CrucibleOfEchoes
 
                 for (int d = 0; d < 2; d++)
                 {
-                    if (rm.Neighbors[d] != null && !rm.IsSecretConnection[d] && rm.Neighbors[d].Visited)
+                    if (rm.Neighbors[d] != null && !rm.IsSecretConnection[d] && (rm.Neighbors[d].Visited || rm.Neighbors[d].Charted))
                     {
                         Vector2 linkOffset = d == 0 ? new Vector2(0f, 16f) : new Vector2(20f, 0f);
                         Vector2 linkSize = d == 0 ? new Vector2(4f, 8f) : new Vector2(8f, 4f);
@@ -1525,6 +1058,8 @@ namespace CrucibleOfEchoes
                     RoomType.SecretRoom => "secret",
                     RoomType.StartSanctuary => "start",
                     RoomType.EliteArena => "elite",
+                    RoomType.Camp => "camp",
+                    RoomType.Archive => "book",
                     _ => rm.Cleared ? null : "fight"
                 };
 

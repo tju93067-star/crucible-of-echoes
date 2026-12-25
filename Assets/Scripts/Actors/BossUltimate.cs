@@ -7,36 +7,29 @@ using Random = UnityEngine.Random;
 namespace CrucibleOfEchoes
 {
     /// <summary>
-    /// 首领的招牌绝招，十二位各一套。规矩统一：红色斜纹是预警，涨满或亮白的那一下才伤人；
-    /// 出招时首领站定，是玩家输出的机会；同一时间只有一位在放。
+    /// 首领的招牌绝招，十一位各一套；最终首领另有一套，见 LastBoss。
+    /// 放绝招时首领站定，是玩家输出的机会；小招（BossMoves）边走边放。
     /// </summary>
-    public class BossUltimate : MonoBehaviour
+    public partial class BossUltimate : BossAct
     {
         public static BossUltimate Current { get; private set; }
         public static bool Running => Current != null;
+        /// <summary>正在放的是小招：首领照常走动，没有露脸条。</summary>
+        public static bool Minor => Current != null && Current._move >= 0;
 
-        private const int FloorOrder = SortingOrders.Puddle - 6, OmenOrder = SortingOrders.Puddle + 2;
-        private static readonly Color Crimson = new Color(1f, 0.23f, 0.36f), Ink = new Color(0.086f, 0.067f, 0.122f), Hot = new Color(1f, 0.93f, 0.86f);
-
-        private BossController _b;
-        private Transform _box;
-        private Rect _in;
-        private int _live;
-        private bool _rage;
+        private int _move = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Current = null;
 
-        public static bool Begin(BossController boss)
+        /// <summary>大招时 move 传 -1；小招传编号，见 BossMoves。</summary>
+        public static bool Begin(BossController boss, int move = -1)
         {
             if (Running || boss == null || boss.IsDead || boss.ArenaRoom == null) return false;
             var u = boss.gameObject.AddComponent<BossUltimate>();
             Current = u;
-            u._b = boss;
-            u._rage = boss.IsEnragedFusion;
-            u._box = new GameObject("BossUltimate").transform;
-            Vector2 o = boss.ArenaRoom.OriginBottomLeft;
-            u._in = new Rect(o.x + 1f, o.y + 1f, boss.ArenaRoom.WidthTiles - 2f, boss.ArenaRoom.HeightTiles - 2f);
+            u._move = move;
+            u.Open(boss);
             u.StartCoroutine(u.Perform());
             return true;
         }
@@ -50,6 +43,13 @@ namespace CrucibleOfEchoes
         private IEnumerator Perform()
         {
             BossDefinition d = _b.Definition;
+            if (_move >= 0)
+            {
+                yield return Small(d.Id, _move);
+                while (_live > 0) yield return null;
+                Destroy(this);
+                yield break;
+            }
             UltCutIn.Show(d);
             ProceduralAudioManager.Instance?.PlaySfx("boss_roar", 0.75f, 0.8f + 0.08f * (d.Id % 5));
             VfxManager.Instance?.SpawnShockwave(transform.position, 3.2f, 0.4f, d.SecondaryColor, 0.45f, 0.12f);
@@ -67,207 +67,9 @@ namespace CrucibleOfEchoes
                 case 8: yield return CoinStorm(_rage ? 22 : 16); break;
                 case 9: yield return Tribunal(3); break;
                 case 10: yield return StoppedClock(_rage ? 12 : 9); break;
-                default: yield return Mimicry(); break;
             }
             while (_live > 0) yield return null;
             Destroy(this);
-        }
-
-        // ---------------------------------------------------------------- 时间、位置、伤害
-        private static float Dt
-        {
-            get
-            {
-                if (GameManager.Instance != null && GameManager.Instance.IsPaused) return 0f;
-                return Time.deltaTime * (ProjectileManager.Instance != null ? ProjectileManager.Instance.EnemyBulletTimeScale : 1f);
-            }
-        }
-
-        private static IEnumerator Wait(float s) { for (float t = 0f; t < s; t += Dt) yield return null; }
-
-        /// <summary>并行的一段；全部结束后绝招才算放完。</summary>
-        private void Piece(IEnumerator e) { _live++; StartCoroutine(Track(e)); }
-        private IEnumerator Track(IEnumerator e) { yield return e; _live--; }
-        private IEnumerator AllDone() { while (_live > 0) yield return null; }
-
-        private static Vector2 Hero => PlayerController.Instance != null ? (Vector2)PlayerController.Instance.transform.position : Vector2.zero;
-        private Vector2 Mid => _in.center;
-        private Vector2 Inside(Vector2 p, float pad) => new Vector2(Mathf.Clamp(p.x, _in.xMin + pad, _in.xMax - pad), Mathf.Clamp(p.y, _in.yMin + pad, _in.yMax - pad));
-        private static Vector2 Dir(float deg) => new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad));
-
-        private static void Strike(bool hit)
-        {
-            if (!hit || PlayerController.Instance == null) return;
-            foreach (BossController b in BossController.ActiveBosses) if (b != null && !b.IsDead) { RunMemory.Acting(b); break; }
-            RunMemory.Hurt();
-            PlayerController.Instance.TakeDamage(1);
-        }
-
-        private static bool InCircle(Vector2 c, float r) => (Hero - c).sqrMagnitude < (r + 0.12f) * (r + 0.12f);
-        private static bool OnLine(Vector2 a, Vector2 b, float half) => BossController.DistancePointToSegment(Hero, a, b) < half + 0.14f;
-
-        private static void Sfx(string key, float vol, float pitch = 1f) => ProceduralAudioManager.Instance?.PlaySfx(key, vol, pitch);
-
-        private void Shoot(Vector2 at, Vector2 dir, float speed, float scale = 1f, float life = 5.5f, bool homing = false) =>
-            ProjectileManager.Instance?.SpawnEnemyProjectile(at, dir, speed, _b.Definition.SecondaryColor, scale, life, homing, (int)_b.Definition.AffinityFamily);
-
-        /// <summary>一圈弹，朝主角附近留一个口子。</summary>
-        private void Ring(Vector2 at, int n, float speed, float gapDeg, float scale = 1.05f)
-        {
-            float aim = Mathf.Atan2(Hero.y - at.y, Hero.x - at.x) * Mathf.Rad2Deg + Random.Range(-38f, 38f);
-            for (int i = 0; i < n; i++)
-            {
-                float a = 360f / n * i;
-                if (Mathf.Abs(Mathf.DeltaAngle(a, aim)) < gapDeg * 0.5f) continue;
-                Shoot(at, Dir(a), speed, scale);
-            }
-        }
-
-        /// <summary>过 p 点、方向 dir 的直线，截到四面墙为止。</summary>
-        private (Vector2 a, Vector2 b) Across(Vector2 p, Vector2 dir)
-        {
-            float lo = -99f, hi = 99f;
-            for (int k = 0; k < 2; k++)
-            {
-                float d = dir[k];
-                if (Mathf.Abs(d) < 0.0001f) continue;
-                float t0 = (_in.min[k] - p[k]) / d, t1 = (_in.max[k] - p[k]) / d;
-                lo = Mathf.Max(lo, Mathf.Min(t0, t1));
-                hi = Mathf.Min(hi, Mathf.Max(t0, t1));
-            }
-            return (p + dir * lo, p + dir * hi);
-        }
-
-        private IEnumerator Glide(Vector2 to, float time)
-        {
-            Vector2 from = transform.position;
-            for (float t = 0f; t < 1f; t += Dt / time)
-            {
-                transform.position = Vector2.Lerp(from, to, t * t * (3f - 2f * t));
-                yield return null;
-            }
-        }
-
-        // ---------------------------------------------------------------- 画
-        private static Sprite _ink;
-        private static Sprite InkStroke
-        {
-            get
-            {
-                if (_ink != null) return _ink;
-                var tex = Resources.Load<Texture2D>("Rigs/u_ink");
-                return _ink = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 0.5f), 64f, 0, SpriteMeshType.FullRect);
-            }
-        }
-
-        private SpriteRenderer Put(Sprite s, Vector2 at, int order, float scale = 1f, float rot = 0f)
-        {
-            var go = new GameObject(s.name);
-            go.transform.SetParent(_box, false);
-            go.transform.position = at;
-            go.transform.rotation = Quaternion.Euler(0f, 0f, rot);
-            go.transform.localScale = Vector3.one * scale;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = s;
-            sr.sortingOrder = order;
-            if (AtmosphereController.Instance != null) sr.sharedMaterial = AtmosphereController.Instance.UnlitSprite;
-            return sr;
-        }
-
-        private SpriteRenderer Put(string key, Vector2 at, int order, float scale = 1f, float rot = 0f) => Put(ShotArt.Get(key)[0], at, order, scale, rot);
-
-        private SpriteRenderer Tiled(string key, Vector2 at, Vector2 size, float rot, int order)
-        {
-            SpriteRenderer sr = Put(key, at, order, 1f, rot);
-            sr.drawMode = SpriteDrawMode.Tiled;
-            sr.size = size;
-            return sr;
-        }
-
-        private static Color A(Color c, float a) => new Color(c.r, c.g, c.b, a);
-        private static void Kill(Component c) { if (c != null) Destroy(c.gameObject); }
-
-        private IEnumerator Fade(SpriteRenderer sr, float time)
-        {
-            Color c = sr.color;
-            for (float t = 0f; t < 1f; t += Dt / time) { sr.color = A(c, c.a * (1f - t)); yield return null; }
-            Kill(sr);
-        }
-
-        /// <summary>圆形预警：外圈先弹出来，里面涨满就落招。</summary>
-        private IEnumerator Omen(Vector2 at, float r, float time)
-        {
-            SpriteRenderer ring = Put("t_ring", at, OmenOrder), fill = Put("t_fill", at, OmenOrder - 1);
-            for (float t = 0f; t < 1f; t += Dt / time)
-            {
-                float pop = 1f + 0.35f * Mathf.Pow(1f - Mathf.Clamp01(t * 5f), 2f);
-                ring.transform.localScale = Vector3.one * (r * 0.5f * pop);
-                ring.color = A(Color.white, Mathf.Clamp01(t * 8f));
-                fill.transform.localScale = Vector3.one * (r * 0.5f * t);
-                yield return null;
-            }
-            Kill(ring);
-            Kill(fill);
-        }
-
-        /// <summary>条形预警：细线先亮，宽度涨满就落招。</summary>
-        private IEnumerator OmenLine(Vector2 a, Vector2 b, float width, float time)
-        {
-            Vector2 d = b - a;
-            float rot = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
-            SpriteRenderer wide = Tiled("t_strip", (a + b) * 0.5f, new Vector2(d.magnitude, width), rot, OmenOrder - 1);
-            SpriteRenderer core = Tiled("t_strip", (a + b) * 0.5f, new Vector2(d.magnitude, 0.02f), rot, OmenOrder);
-            for (float t = 0f; t < 1f; t += Dt / time)
-            {
-                wide.color = A(Color.white, Mathf.Clamp01(t * 6f) * 0.75f);
-                core.size = new Vector2(d.magnitude, Mathf.Max(0.02f, width * t));
-                yield return null;
-            }
-            Kill(wide);
-            Kill(core);
-        }
-
-        /// <summary>墨边、红身、白芯三层的光束。</summary>
-        private class Ray
-        {
-            private readonly LineRenderer[] _l = new LineRenderer[3];
-            public Ray(Transform box)
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    var go = new GameObject("Ray");
-                    go.transform.SetParent(box, false);
-                    LineRenderer lr = go.AddComponent<LineRenderer>();
-                    lr.useWorldSpace = true;
-                    lr.positionCount = 2;
-                    lr.numCapVertices = 4;
-                    if (VfxManager.Instance != null) lr.sharedMaterial = VfxManager.Instance.GetLineMaterial();
-                    lr.sortingOrder = SortingOrders.Projectile - 4 + i;
-                    lr.startColor = lr.endColor = i == 0 ? Ink : i == 1 ? Crimson : Hot;
-                    _l[i] = lr;
-                }
-            }
-            public void Set(Vector2 a, Vector2 b, float w)
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    _l[i].enabled = w > 0.005f;
-                    _l[i].SetPosition(0, a);
-                    _l[i].SetPosition(1, b);
-                    _l[i].startWidth = _l[i].endWidth = w * (i == 0 ? 1.5f : i == 1 ? 1f : 0.42f);
-                }
-            }
-            public void Kill() { foreach (LineRenderer l in _l) if (l != null) UnityEngine.Object.Destroy(l.gameObject); }
-        }
-
-        private void Boom(Vector2 at, float r, float shake, string sound, float pitch)
-        {
-            Strike(InCircle(at, r));
-            CameraRig2D.Instance?.AddShake(shake);
-            Sfx(sound, 0.6f, pitch);
-            VfxManager.Instance?.SpawnShockwave(at, r * 0.4f, r * 1.25f, Crimson, 0.3f, 0.2f);
-            ParticleField.Dust(at, Vector2.up, 12, 180f, 4.5f, new Color(0.62f, 0.56f, 0.56f, 0.8f), 0.22f);
-            AtmosphereController.Flash(at, _b.Definition.SecondaryColor, r * 2.2f, 1.6f, 0.25f);
         }
 
         // ---------------------------------------------------------------- 赫菲斯：锻打。追着主角一锤一锤砸，最后一锤最重。
@@ -932,33 +734,6 @@ namespace CrucibleOfEchoes
             hand.Kill();
             hour.Kill();
             Kill(dial);
-        }
-
-        // ---------------------------------------------------------------- 母炉心：谁的招都会。随机模仿三招，再开一朵弹花。
-        private IEnumerator Mimicry()
-        {
-            var moves = new List<Func<IEnumerator>> { () => Hammer(3), () => Strings(1), () => Calligraphy(4, false), () => Beats(2), () => Mushrooms(7), () => Tribunal(1), () => CoinStorm(8) };
-            for (int i = 0; i < (_rage ? 4 : 3); i++)
-            {
-                int k = Random.Range(0, moves.Count);
-                VfxManager.Instance?.SpawnShockwave(transform.position, 0.4f, 2.8f, Color.HSVToRGB(k / 7f, 0.7f, 1f), 0.35f, 0.16f);
-                Sfx("echo_pulse", 0.6f, 0.7f + 0.15f * i);
-                yield return moves[k]();
-                moves.RemoveAt(k);
-            }
-            yield return Glide(Mid + Vector2.up * 0.4f, 0.5f);
-            float ang = Random.Range(0f, 360f), drop = 0f;
-            for (float t = 0f; t < 2.6f; t += Dt)
-            {
-                ang += (t < 1.3f ? 88f : -88f) * Dt;
-                drop -= Dt;
-                if (drop <= 0f)
-                {
-                    drop = 0.10f;
-                    for (int k = 0; k < 5; k++) Shoot((Vector2)transform.position + Dir(ang + k * 72f) * 0.8f, Dir(ang + k * 72f), 5.4f);
-                }
-                yield return null;
-            }
         }
     }
 }

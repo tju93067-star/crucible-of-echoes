@@ -21,6 +21,8 @@ namespace CrucibleOfEchoes
             RoomType.MysteryShrine => "shrine",
             RoomType.ForgeAnvil => "anvil",
             RoomType.SecretRoom => "secret",
+            RoomType.Camp => "camp",
+            RoomType.Archive => "book",
             _ => null
         };
 

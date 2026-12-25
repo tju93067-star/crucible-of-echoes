@@ -350,7 +350,7 @@ namespace CrucibleOfEchoes
                     else if (PlayerController.Instance != null)
                     {
                         if (((Vector2)PlayerController.Instance.transform.position - h.Pos).sqrMagnitude <= h.Radius * h.Radius)
-                            PlayerController.Instance.TakeHazardTouch();
+                            PlayerController.Instance.TakeHazardTouch("脚下的余火");
                     }
                 }
             }
@@ -425,7 +425,7 @@ namespace CrucibleOfEchoes
                         if (hitX) b.Dir.x = -b.Dir.x;
                         if (hitY) b.Dir.y = -b.Dir.y;
                         if (!hitX && !hitY) b.Dir = -b.Dir;
-                        b.MaxLife = Mathf.Min(b.MaxLife, b.Age + 0.8f); // 弹过之后很快消失，不在场上乱窜
+                        b.MaxLife = Mathf.Min(b.MaxLife, b.Age + (b.IsPlayer ? 0.8f : 2f)); // 弹过之后很快消失，不在场上乱窜
                         if (b.IsPlayer) b.Sr.color = new Color(1f, 1f, 1f, 0.6f);
                         if (b.Style != null) ShotBursts.Pop(b.Style.Hit, b.Pos, b.Style.HitScale * 0.6f);
                         if (b.IsPlayer && b.Payload == PayloadEffect.TimeDilation) SpawnHazardZone(b.Pos, 1.3f, 1.6f, b.Damage * 0.12f, PayloadEffect.TimeDilation, new Color(0.62f, 0.5f, 1f), true);
@@ -741,7 +741,7 @@ namespace CrucibleOfEchoes
             // 先检测可破坏陶罐/爆炸桶
             if (DungeonGenerator.Instance != null && DungeonGenerator.Instance.CurrentRoom != null)
             {
-                DungeonGenerator.Instance.CurrentRoom.CheckDestructiblePropHit(b.Pos, b.Radius, b.Damage);
+                DungeonGenerator.Instance.CurrentRoom.CheckDestructiblePropHit(b.Pos, b.Radius, b.Damage, b.HitTargets);
             }
 
             // 检测普通怪物
@@ -770,15 +770,19 @@ namespace CrucibleOfEchoes
                 }
             }
 
-            // 检测双王/三王Boss
+            // 检测首领
             for (int k = BossController.ActiveBosses.Count - 1; k >= 0; k--)
             {
                 BossController boss = BossController.ActiveBosses[k];
                 if (boss == null || boss.IsDead) continue;
                 if (b.HitTargets.Contains(boss.transform)) continue;
 
-                float hitR = b.Radius + 1.05f;
-                if ((b.Pos - (Vector2)boss.transform.position).sqrMagnitude <= hitR * hitR)
+                if (boss.Finale != null && boss.Finale.HitLock(b.Pos, b.Radius, b.Damage))
+                {
+                    if (b.PierceLeft-- > 0) return false;
+                    return true;
+                }
+                if (boss.Touched(b.Pos, b.Radius))
                 {
                     b.HitTargets.Add(boss.transform);
                     bool crit = Random.value < b.CritChance;
@@ -889,7 +893,9 @@ namespace CrucibleOfEchoes
             }
             foreach (BossController b in BossController.ActiveBosses.ToArray())
             {
-                if (b != null && !b.IsDead && ((Vector2)b.transform.position - center).sqrMagnitude <= r2)
+                if (b == null || b.IsDead) continue;
+                b.Finale?.HitLock(center, radius, damage);
+                if (b.Touched(center, radius - 1.05f))
                     b.ApplyHit(damage, effect, false);
             }
         }

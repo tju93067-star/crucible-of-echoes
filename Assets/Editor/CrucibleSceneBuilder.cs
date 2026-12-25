@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -40,7 +41,7 @@ namespace CrucibleOfEchoes.Editor
             Debug.Log("[CrucibleOfEchoes] 主游戏场景 Assets/Scenes/SampleScene.unity 自动装配完成！");
         }
 
-        [MenuItem("万象熔炉 (Crucible)/2. 运行全量内容体量与无重复自检 (320武器/280饰品/120怪物/66双王)")]
+        [MenuItem("万象熔炉 (Crucible)/2. 运行全量内容体量与无重复自检 (320武器/280饰品/120怪物/12首领)")]
         public static void RunFullIntegrityValidation()
         {
             var weapons = WeaponCatalog.All;
@@ -48,7 +49,6 @@ namespace CrucibleOfEchoes.Editor
             var relics = RelicCatalog.All;
             var monsters = MonsterAndBossCatalog.AllMonsters;
             var bosses = MonsterAndBossCatalog.AllBosses;
-            var combos = MonsterAndBossCatalog.AllCombos;
             var classes = LoreAndClassesDatabase.Classes;
 
             if (weapons.Count < 320) throw new Exception($"武器数量不足320: {weapons.Count}");
@@ -59,7 +59,9 @@ namespace CrucibleOfEchoes.Editor
             if (relics.Count < 280) throw new Exception($"饰品法器数量不足280: {relics.Count}");
             if (monsters.Count < 120) throw new Exception($"怪物种类不足120: {monsters.Count}");
             if (bosses.Count < 12) throw new Exception($"核心首领不足12: {bosses.Count}");
-            if (combos.Count < 66) throw new Exception($"双王组合不足66: {combos.Count}");
+            foreach (ChamberId ch in Enum.GetValues(typeof(ChamberId))) if (!bosses.Any(b => b.NativeChamber == ch)) throw new Exception($"这一层没有首领: {ch}");
+            if (bosses.Count(b => b.NativeChamber == ChamberId.MyriadCrucibleCore) != 1) throw new Exception("最后一层必须只有一位最终首领");
+            if (OldPages.All.Length != 20) throw new Exception($"残页不是 20 张: {OldPages.All.Length}");
             if (classes.Count < 10) throw new Exception($"可选职业不足10: {classes.Count}");
 
             HashSet<string> wpnIds = new HashSet<string>();
@@ -82,7 +84,7 @@ namespace CrucibleOfEchoes.Editor
                     throw new Exception($"Boss精灵生成失败: {b.NameCn}");
             }
 
-            Debug.Log($"[CrucibleOfEchoes 自检通过] 武器:{weapons.Count} | 双器共鸣:{synergies.Count} | 饰品与法器:{relics.Count} | 怪物类型:{monsters.Count} | 首领:{bosses.Count} | 双王组合:{combos.Count} | 职业:{classes.Count}");
+            Debug.Log($"[CrucibleOfEchoes 自检通过] 武器:{weapons.Count} | 双器共鸣:{synergies.Count} | 饰品与法器:{relics.Count} | 怪物类型:{monsters.Count} | 首领:{bosses.Count} | 职业:{classes.Count}");
         }
 
         public static void BatchValidateAndBuildScene()

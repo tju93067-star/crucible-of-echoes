@@ -131,10 +131,10 @@ namespace CrucibleOfEchoes
             _padPage = CrucibleUIBuilder.StretchRect("Pad", _keys);
             KeyPage(_keyboardPage, 7,
                 ("W A S D", "移动"), ("@l", "开火"), ("空格 @r", "翻滚"), ("R", "换弹，亮起时再按一次"), ("Shift", "主角技能"), ("Q @m 1–9", "换枪"), ("E", "交谈、打开、拾取"),
-                ("X", "引爆残影"), ("F", "使用法器"), ("Tab", "图鉴"), ("C", "在圣所换主角"), ("H", "显示或隐藏文字"), ("Esc", "暂停"));
+                ("X", "引爆残影"), ("F", "使用法器"), ("M", "展开地图，点房间传送"), ("Tab", "图鉴"), ("C", "在圣所换主角"), ("H", "显示或隐藏文字"), ("Esc", "暂停"));
             KeyPage(_padPage, 7,
                 ("左摇杆", "移动"), ("右摇杆", "瞄准，松开自动瞄准"), ("RT", "开火"), ("LT #b", "翻滚"), ("#x", "换弹，亮起时再按一次"), ("#lb", "主角技能"), ("#a", "交谈、打开、拾取"),
-                ("#rb", "引爆残影"), ("#y", "使用法器"), ("← →", "换枪"), ("按左摇杆", "在圣所换主角"), ("按右摇杆", "显示或隐藏文字"), ("视图键", "图鉴"), ("菜单键", "暂停"));
+                ("#rb", "引爆残影"), ("#y", "使用法器"), ("← →", "换枪"), ("↑", "展开地图"), ("按左摇杆", "在圣所换主角"), ("按右摇杆", "显示或隐藏文字"), ("视图键", "图鉴"), ("菜单键", "暂停"));
             CrucibleUIBuilder.CreateStyledButton("Back", _keys, "返回", 26, CrucibleUIBuilder.FrameBtnSlate, Mid, Mid, Mid, new Vector2(0f, -396f), new Vector2(260f, 68f), Close, out _);
             Keys.Changed += ShowPage;
             ShowPage();

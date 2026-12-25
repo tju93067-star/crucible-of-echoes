@@ -62,6 +62,8 @@ namespace CrucibleOfEchoes
         }
 
         public void Raise() { _up = true; _t = 0f; }
+        /// <summary>挪到大家伙身后去画，别挡着它的脸。</summary>
+        public void Behind(int order) => _sr.sortingOrder = order;
 
         private void Pose(float lift, float alpha)
         {

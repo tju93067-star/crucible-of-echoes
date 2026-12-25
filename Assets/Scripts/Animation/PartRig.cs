@@ -38,7 +38,8 @@ namespace CrucibleOfEchoes
         public struct Frame
         {
             public float T, Time, Seed, Walk, Move, Vx, Vy, Windup;
-            public bool Talking, Rage, CanFlip;
+            public bool Talking, Rage, CanFlip, Giant;
+            public float Open;
             public Vector2 Look;
         }
 
@@ -131,6 +132,8 @@ namespace CrucibleOfEchoes
             }
         }
 
+        public void Snarl() { foreach (Part p in Parts) if (p.Kind == K.Jaw) p.S.V += 46f; else if (p.Kind == K.Cloth) p.S.V += 90f * Mathf.Sign(p.D.x); }
+
         public void Paint(bool white, Color tint)
         {
             Color c = white ? Color.white : tint;
@@ -171,7 +174,7 @@ namespace CrucibleOfEchoes
                         sc = new Vector3(1f - s * d.amp * 0.008f, 1f + s * d.amp * 0.011f, 1f);
                         break;
                     case K.Head:
-                        ang = s * d.amp + f.Look.y * 9f - Mathf.Abs(f.Look.x) * 2f + (f.Talking ? Mathf.Sin(Time.time * 17f) * 2.6f : 0f) - f.Windup * 5f;
+                        ang = s * d.amp + (f.Giant ? f.Look.x * 4f : f.Look.y * 9f - Mathf.Abs(f.Look.x) * 2f) + (f.Talking ? Mathf.Sin(Time.time * 17f) * 2.6f : 0f) - f.Windup * 5f;
                         at += new Vector2(f.CanFlip ? Mathf.Abs(f.Look.x) : f.Look.x, f.Look.y) * (2.2f * Px) + new Vector2(0f, Mathf.Sin(f.T * d.freq * 2f - 0.7f) * d.amp * 0.35f * Px);
                         break;
                     case K.Arm:
@@ -237,6 +240,7 @@ namespace CrucibleOfEchoes
                         break;
                     case K.Door:
                     {
+                        if (f.Giant) { sc.x = 1f - Mathf.Abs(d.amp) * Mathf.Clamp01(f.Open + (f.Open > 0.05f && f.Open < 0.95f ? Mathf.Sin(Time.time * 41f) * 0.03f : 0f)); break; }
                         float push = Mathf.Max(0f, Mathf.PerlinNoise(f.Time * 1.7f, f.Seed) - 0.52f) * 0.9f + f.Windup * 0.75f + (f.Rage ? 0.18f : 0f);
                         float open = Mathf.Clamp01(p.S.Step(push, 260f, 14f, dt) + Mathf.Sin(Time.time * 41f + d.order) * 0.02f * (push > 0.1f ? 1f : 0f));
                         sc.x = 1f - Mathf.Abs(d.amp) * open;
