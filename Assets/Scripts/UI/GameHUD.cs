@@ -473,7 +473,7 @@ namespace CrucibleOfEchoes
             return new Vector2(Mathf.Clamp(m.x / Mathf.Max(1, Screen.width) * 2f - 1f, -1f, 1f), Mathf.Clamp(m.y / Mathf.Max(1, Screen.height) * 2f - 1f, -1f, 1f));
         }
 
-        private Image _hurtVignette;
+        private Image _hurtVignette, _dyingEdge;
         private float _hurtTimer;
 
         /// <summary>受伤时屏幕四周压一圈暗红，提醒玩家“刚才挨了一下”。</summary>
@@ -504,6 +504,12 @@ namespace CrucibleOfEchoes
             _hurtVignette.sprite = MakeVignette();
             _hurtVignette.raycastTarget = false;
             _hurtVignette.color = Color.clear;
+            // 濒死用的一圈放大了，只在最外沿露出来
+            _dyingEdge = CrucibleUIBuilder.StretchRect("DyingEdge", hud).gameObject.AddComponent<Image>();
+            _dyingEdge.sprite = _hurtVignette.sprite;
+            _dyingEdge.raycastTarget = false;
+            _dyingEdge.color = Color.clear;
+            _dyingEdge.rectTransform.localScale = Vector3.one * 1.3f;
             Vector2 tl = new Vector2(0f, 1f);
 
             Image portraitBox = CrucibleUIBuilder.CreateSlicedPanel("PortraitBox", hud, CrucibleUIBuilder.FrameObsidianGold,
@@ -1157,11 +1163,33 @@ namespace CrucibleOfEchoes
         // =====================================================================
         // 6. 每帧状态同步、打字机剧情揭示与转场驱动
         // =====================================================================
+        private float _beat;
+
+        /// <summary>只剩一颗心以下时的心跳：屏幕边缘跟着一紧一松，配两下闷响。越危险跳得越快，边缘压得很轻，不挡子弹。</summary>
+        private float Dying(float dt)
+        {
+            PlayerController p = PlayerController.Instance;
+            bool on = p != null && GameManager.Instance.State == GameManager.AppScreenState.InDungeonRun && p.CurrentHalfHearts > 0 && p.CurrentHalfHearts <= 2 && p.MaxHalfHearts > 2
+                && !PauseMenu.IsOpen && !IsDialogueOpen && !IsSceneTransitioning && !ShowCodexOverlay;
+            if (!on) { _beat = 0f; return 0f; }
+            float every = p.CurrentHalfHearts == 1 ? 0.82f : 1.15f, was = _beat;
+            _beat += dt;
+            if (was == 0f || _beat >= every)
+            {
+                if (_beat >= every) _beat -= every;
+                if (_beat <= 0f) _beat = 0.0001f;
+                ProceduralAudioManager.Instance?.PlaySfx("heart", p.CurrentHalfHearts == 1 ? 0.85f : 0.6f);
+            }
+            float a = Mathf.Exp(-_beat * 7f), b = _beat > 0.19f ? Mathf.Exp(-(_beat - 0.19f) * 6f) * 0.75f : 0f;
+            return (p.CurrentHalfHearts == 1 ? 0.03f : 0.015f) + Mathf.Max(a, b) * (p.CurrentHalfHearts == 1 ? 0.13f : 0.08f);
+        }
+
         private void Update()
         {
             if (GameManager.Instance == null) return;
             float dt = GameFeel.RealDt;
 
+            _dyingEdge.color = new Color(0.80f, 0.08f, 0.16f, Dying(dt));
             if (_hurtTimer > 0f || _hurtVignette.color.a > 0f)
             {
                 _hurtTimer -= dt;

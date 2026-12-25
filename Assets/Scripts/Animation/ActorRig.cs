@@ -15,7 +15,7 @@ namespace CrucibleOfEchoes
     {
         // ---------------------------------------------------------------- 数据
         [Serializable] private class RectI { public int x, y, w, h; }
-        [Serializable] private class PartData { public string name, parent; public int order; public float x, y, len, px, py; public bool show; public RectI fill, line; }
+        [Serializable] private class PartData { public string name, parent; public int order, view; public float x, y, len, px, py; public bool show; public RectI fill, line; }
         [Serializable] private class RigData { public string key; public float ppu; public PartData[] parts; }
 
         private class PartArt { public PartData D; public Sprite Fill, Line; }
@@ -29,7 +29,7 @@ namespace CrucibleOfEchoes
             public SpriteRenderer Fill, Line;
             public Vector2 Rest;
             public float Len;
-            public int Order;
+            public int Order, View; // View：0 正反都有，1 只在正面，2 只在背面
             public Material Mat;
             public bool Glow;
             // 每帧重置的附加姿势
@@ -135,7 +135,9 @@ namespace CrucibleOfEchoes
         private Vector2 _foreLocal, _muzzleLocal;
         private Spring _kickX, _kickA, _gunSwing, _squash, _leanSp, _headLag, _bobSp, _shoveX, _shoveY;
         private float _gunAng, _gunScale = 1f, _flashTimer, _whiteTimer, _gunHidden;
-        private bool _gunUp;
+        private bool _gunUp, _hasBack;
+        /// <summary>正背对着镜头：往上瞄或往上走的时候。</summary>
+        public bool Back { get; private set; }
 
         private float _face = 1f, _time, _phase, _moveW, _calm, _blink = 2f, _seed, _hop, _hopV;
         private int _faceTarget = 1, _stepSide;
@@ -228,7 +230,7 @@ namespace CrucibleOfEchoes
                     Vector2 at = fore ? Vector2.zero : new Vector2(d.x, d.y);
                     Vector2 local = fore ? new Vector2(_map[d.parent].Len, 0f) : at - abs[d.parent];
                     Transform t = Node(d.name, parent, local.x, local.y);
-                    var p = new Part { Name = d.name, T = t, Rest = local, Len = d.len, Order = d.order, D = DangleFor(key, d.name) };
+                    var p = new Part { Name = d.name, T = t, Rest = local, Len = d.len, Order = d.order, View = d.view, D = DangleFor(key, d.name) };
                     p.Line = MakeRenderer("line", t, art[i].Line);
                     p.Fill = MakeRenderer("fill", t, art[i].Fill);
                     p.Glow = d.name == "core" || d.name == "eyes" || d.name == "flame" || d.name == "sigil" || d.name == "lamp";
@@ -236,11 +238,12 @@ namespace CrucibleOfEchoes
                     p.Mat = p.Fill.sharedMaterial;
                     SetOrder(p, d.order);
                     if (!d.show) t.gameObject.SetActive(false);
+                    if (d.view == 2) { p.Fill.enabled = p.Line.enabled = false; _hasBack = true; }
                     _parts.Add(p);
                     _map[d.name] = p;
                     nodes[d.name] = t;
                     abs[d.name] = at;
-                    if (d.show && !fore && !d.name.StartsWith("arm") && d.name != "flame" && d.name != "sword" && d.name != "wrench") Top = Mathf.Max(Top, at.y + (1f - d.py) * d.fill.h / _ppu);
+                    if (d.show && d.view != 2 && !fore && !d.name.StartsWith("arm") && d.name != "flame" && d.name != "sword" && d.name != "wrench") Top = Mathf.Max(Top, at.y + (1f - d.py) * d.fill.h / _ppu);
                 }
 
             Part Get(string n) => _map.TryGetValue(n, out Part p) ? p : null;
@@ -277,6 +280,14 @@ namespace CrucibleOfEchoes
         {
             p.Fill.sortingOrder = order * 4;
             p.Line.sortingOrder = order >= 20 ? order / 2 * 8 - 1 : order * 4 - 400;
+        }
+
+        private void TurnBack(bool back)
+        {
+            if (!_hasBack || Back == back) return;
+            Back = back;
+            foreach (Part p in _parts) if (p.View != 0) p.Fill.enabled = p.Line.enabled = p.View == (back ? 2 : 1);
+            _squash.V += 0.9f;
         }
 
         // ---------------------------------------------------------------- 武器
@@ -334,6 +345,7 @@ namespace CrucibleOfEchoes
         public void Fall(Color ember)
         {
             enabled = false;
+            TurnBack(false); // 倒下时让人看见脸
             if (_flashSr != null) _flashSr.enabled = false;
             if (_lid != null) _lid.T.gameObject.SetActive(true);
             HeroFall.Play(this, _gun, _face < 0f ? -1f : 1f, ember);
@@ -395,7 +407,7 @@ namespace CrucibleOfEchoes
             Texture tex = null;
             foreach (Part p in _parts)
             {
-                if (!p.T.gameObject.activeInHierarchy) continue;
+                if (!p.T.gameObject.activeInHierarchy || !p.Line.enabled) continue;
                 Sprite s = p.Line.sprite;
                 tex = s.texture;
                 int b = verts.Count;
@@ -487,6 +499,13 @@ namespace CrucibleOfEchoes
                     float reach = Key == "npc_blacksmith" ? 2.7f : 6f;
                     if (Mathf.Abs(dx) > 0.35f && Mathf.Abs(dx) < reach && Mathf.Abs(LookTarget.position.y - transform.position.y) < 4.5f) _faceTarget = dx < 0f ? -1 : 1;
                 }
+            }
+            if (_hasBack && _roll < 0f)
+            {
+                Vector2 look = Aiming ? AimDir : _vel.sqrMagnitude > 0.6f ? _vel : Vector2.down;
+                float rise = Mathf.Atan2(look.y, Mathf.Abs(look.x)) * Mathf.Rad2Deg;
+                if (rise > 44f) TurnBack(true);
+                else if (rise < 33f) TurnBack(false);
             }
             float before = _face;
             _face = Mathf.MoveTowards(Spring.Damp(_face, _faceTarget, 20f, dt), _faceTarget, dt * 1.5f);
@@ -661,7 +680,7 @@ namespace CrucibleOfEchoes
             _gun.localRotation = Quaternion.Euler(0f, 0f, ang);
             float sc = _gunScale * WeaponScale * (1f - 0.18f * _gunHidden);
             _gun.localScale = new Vector3(sc, sc, 1f);
-            _gunSr.sortingOrder = _gunUp || _gunHidden > 0.4f ? 34 : 88;
+            _gunSr.sortingOrder = Back ? 28 : _gunUp || _gunHidden > 0.4f ? 34 : 88; // 背对镜头时，枪在身体前面，也就是画面里的后面
         }
 
         private void PoseArms(float dt)
@@ -709,9 +728,9 @@ namespace CrucibleOfEchoes
             Reach(_uB, _fB, handB);
 
             bool up = armed && _gunUp;
-            _uF.Fill.sortingOrder = up ? 36 : 104; _fF.Fill.sortingOrder = up ? 37 : 108;
-            _uF.Line.sortingOrder = _fF.Line.sortingOrder = up ? 35 : 103;
-            bool front = foreFront && !up && _gunHidden < 0.4f;
+            _uF.Fill.sortingOrder = Back ? 30 : up ? 36 : 104; _fF.Fill.sortingOrder = Back ? 29 : up ? 37 : 108;
+            _uF.Line.sortingOrder = _fF.Line.sortingOrder = Back ? 27 : up ? 35 : 103;
+            bool front = foreFront && !up && !Back && _gunHidden < 0.4f;
             _fB.Fill.sortingOrder = front ? 86 : 12;
             _fB.Line.sortingOrder = front ? 85 : -390;
         }

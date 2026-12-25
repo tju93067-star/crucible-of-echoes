@@ -205,7 +205,7 @@ namespace CrucibleOfEchoes
                 reach = Mathf.Clamp(len, 2f, 8f);
                 found = true;
             }
-            foreach (EnemyController e in EnemyController.ActiveEnemies) if (e != null && !e.IsDead) Try(e.transform.position);
+            foreach (EnemyController e in EnemyController.ActiveEnemies) if (e != null && !e.IsDead && !e.Hidden) Try(e.transform.position);
             foreach (BossController b in BossController.ActiveBosses) if (b != null && !b.IsDead) Try(b.transform.position);
             if (found) want = stick ? Vector2.Lerp(want, lock_, 0.7f).normalized : lock_;
             AimReach = Mathf.Lerp(AimReach, reach, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));

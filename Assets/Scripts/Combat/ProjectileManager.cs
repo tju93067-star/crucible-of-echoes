@@ -116,6 +116,17 @@ namespace CrucibleOfEchoes
             }
         }
 
+        /// <summary>这一场打完了：还在飞的敌弹化成一点火星，不会赢了以后再挨一下。</summary>
+        public void FizzleFoeShots()
+        {
+            for (int i = _bullets.Count - 1; i >= 0; i--)
+            {
+                if (i >= _bullets.Count || _bullets[i].IsPlayer) continue;
+                ParticleField.Sparks(_bullets[i].Pos, _bullets[i].Dir, 3, 60f, 2.6f, new Color(0.86f, 0.80f, 0.88f), 0.06f, 0.3f);
+                RecycleAt(i);
+            }
+        }
+
         public int ClearEnemyProjectilesInRadius(Vector2 center, float radius)
         {
             int count = 0;
@@ -405,7 +416,7 @@ namespace CrucibleOfEchoes
                     activeRoom.NotifyWallHit(nextPos, b.IsPlayer, b.Damage);
                     // 打在墙上也要有回应
                     ParticleField.Sparks(b.Pos, -b.Dir, 2, 62f, 4.5f, b.BaseColor, 0.05f, 0.18f);
-                    if (b.IsPlayer) ParticleField.Chunks(b.Pos, -b.Dir, 2, 55f, 2f, new Color(0.46f, 0.42f, 0.46f), new Color(0.26f, 0.23f, 0.28f), 0.07f, 0.35f, 0.7f, 2.2f);
+                    if (b.IsPlayer) ParticleField.Chunks(b.Pos, -b.Dir, 2, 55f, 2f, new Color(0.46f, 0.42f, 0.46f), new Color(0.26f, 0.23f, 0.28f), 0.07f, 0.35f, 0.7f, 2.2f, false);
                     if (b.BounceLeft > 0)
                     {
                         b.BounceLeft--;
@@ -677,13 +688,13 @@ namespace CrucibleOfEchoes
                 case Dropping.Ember: ParticleField.Mote(p, -dir * 1.4f + r + Vector2.up * 0.8f, Random.value < 0.4f ? new Color(1f, 0.92f, 0.6f) : new Color(1f, 0.5f, 0.14f), 0.075f, 0.34f); break;
                 case Dropping.Smoke: ParticleField.Mote(p, r * 0.4f + Vector2.up * 0.5f, Color.Lerp(new Color(0.34f, 0.29f, 0.36f), new Color(0.58f, 0.53f, 0.58f), Random.value), 0.17f, 0.42f); break;
                 case Dropping.Frost: ParticleField.Mote(p, r * 0.9f + Vector2.down * 0.3f, Random.value < 0.5f ? Color.white : new Color(0.56f, 0.88f, 1f), 0.075f, 0.44f); break;
-                case Dropping.Ink: ParticleField.Chunks(p, -dir, 1, 60f, 1.2f, new Color(0.15f, 0.17f, 0.30f), new Color(0.30f, 0.36f, 0.62f), 0.10f, 0.25f, 0.8f, 1.2f); break;
+                case Dropping.Ink: ParticleField.Chunks(p, -dir, 1, 60f, 1.2f, new Color(0.15f, 0.17f, 0.30f), new Color(0.30f, 0.36f, 0.62f), 0.10f, 0.25f, 0.8f, 1.2f, false); break;
                 case Dropping.Spore: ParticleField.Mote(p, r * 0.9f + Vector2.up * 0.25f, Random.value < 0.3f ? new Color(0.72f, 0.56f, 0.98f) : new Color(0.76f, 0.96f, 0.46f), 0.085f, 0.62f); break;
                 case Dropping.Star: ParticleField.Mote(p, -dir * 0.6f + r * 0.5f, Random.value < 0.5f ? new Color(1f, 0.93f, 0.66f) : new Color(0.86f, 0.78f, 1f), 0.09f, 0.34f); break;
                 case Dropping.Bubble: ParticleField.Mote(p, r * 0.5f + Vector2.up * 1.1f, new Color(0.78f, 0.98f, 0.96f), 0.07f, 0.42f); break;
-                case Dropping.Gold: ParticleField.Chunks(p, -dir, 1, 50f, 1.4f, new Color(1f, 0.92f, 0.6f), new Color(0.92f, 0.66f, 0.2f), 0.07f, 0.3f, 0.6f, 1.8f); break;
-                case Dropping.Crumb: ParticleField.Chunks(p, -dir, 1, 60f, 1.6f, new Color(0.96f, 0.84f, 0.6f), new Color(0.62f, 0.38f, 0.2f), 0.075f, 0.3f, 0.6f, 1.6f); break;
-                case Dropping.Leaf: ParticleField.Chunks(p, -dir, 1, 70f, 1.4f, new Color(0.56f, 0.86f, 0.36f), new Color(0.2f, 0.46f, 0.24f), 0.10f, 0.35f, 0.7f, 1.4f); break;
+                case Dropping.Gold: ParticleField.Chunks(p, -dir, 1, 50f, 1.4f, new Color(1f, 0.92f, 0.6f), new Color(0.92f, 0.66f, 0.2f), 0.07f, 0.3f, 0.6f, 1.8f, false); break;
+                case Dropping.Crumb: ParticleField.Chunks(p, -dir, 1, 60f, 1.6f, new Color(0.96f, 0.84f, 0.6f), new Color(0.62f, 0.38f, 0.2f), 0.075f, 0.3f, 0.6f, 1.6f, false); break;
+                case Dropping.Leaf: ParticleField.Chunks(p, -dir, 1, 70f, 1.4f, new Color(0.56f, 0.86f, 0.36f), new Color(0.2f, 0.46f, 0.24f), 0.10f, 0.35f, 0.7f, 1.4f, false); break;
                 case Dropping.Spark: ParticleField.Sparks(p, -dir, 1, 34f, 5f, new Color(1f, 0.74f, 0.3f), 0.05f, 0.16f); break;
                 case Dropping.Volt: ParticleField.Sparks(p, r, 1, 40f, 4.5f, new Color(0.5f, 0.95f, 1f), 0.045f, 0.13f); break;
                 case Dropping.Void: { Vector2 e = r.normalized * (0.55f + size * 0.45f); ParticleField.Mote(at + e, -e * 2.7f, Random.value < 0.35f ? new Color(0.94f, 0.89f, 1f) : new Color(0.6f, 0.45f, 0.94f), 0.085f, 0.36f); break; }
@@ -737,7 +748,7 @@ namespace CrucibleOfEchoes
             for (int e = EnemyController.ActiveEnemies.Count - 1; e >= 0; e--)
             {
                 EnemyController enemy = EnemyController.ActiveEnemies[e];
-                if (enemy == null || enemy.IsDead) continue;
+                if (enemy == null || enemy.IsDead || enemy.Hidden) continue;
                 if (b.HitTargets.Contains(enemy.transform)) continue;
 
                 float hitR = b.Radius + enemy.HitRadius;
@@ -827,6 +838,7 @@ namespace CrucibleOfEchoes
                 ProceduralAudioManager.Instance.PlaySfx("explosion", 0.5f);
 
             ShotBursts.Pop(b.Style.Hit, b.Pos, Mathf.Max(1.5f, b.Style.HitScale), 0.055f);
+            if (b.IsPlayer) FloorScars.Stain("soot", b.Pos, 2.3f, new Color(0.10f, 0.07f, 0.12f, 0.30f));
             CameraRig2D.Instance?.AddShake(Mathf.Max(0.06f, b.Style.Thud));
             for (int k = 0; k < 9; k++) Shed(b.Style.Drop, b.Pos + Random.insideUnitCircle * 0.8f, Random.insideUnitCircle, 1.4f);
 
@@ -872,7 +884,7 @@ namespace CrucibleOfEchoes
             // 打死一只可能连着炸死别的，名单会变，所以先抄一份
             foreach (EnemyController e in EnemyController.ActiveEnemies.ToArray())
             {
-                if (e != null && !e.IsDead && ((Vector2)e.transform.position - center).sqrMagnitude <= r2)
+                if (e != null && !e.IsDead && !e.Hidden && ((Vector2)e.transform.position - center).sqrMagnitude <= r2)
                     e.ApplyHit(damage, ((Vector2)e.transform.position - center).normalized, 3.5f, effect, PayloadEffect.None, false);
             }
             foreach (BossController b in BossController.ActiveBosses.ToArray())
@@ -903,7 +915,7 @@ namespace CrucibleOfEchoes
             for (int i = 0; i < EnemyController.ActiveEnemies.Count; i++)
             {
                 var e = EnemyController.ActiveEnemies[i];
-                if (e == null || e.IsDead) continue;
+                if (e == null || e.IsDead || e.Hidden) continue;
                 if (exclude != null && exclude.Contains(e.transform)) continue;
                 float d2 = ((Vector2)e.transform.position - from).sqrMagnitude;
                 if (d2 < best) { best = d2; bestTr = e.transform; }

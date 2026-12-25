@@ -516,8 +516,86 @@ namespace CrucibleOfEchoes
             }
         }
 
+        private Vector3 _tossFrom, _tossTo, _tossShade;
+        private float _toss = -1f;
+
+        /// <summary>正从箱子里飞出来，落地前捡不到。</summary>
+        public bool Flying => _toss >= 0f;
+
+        /// <summary>从箱口抛出来，落在原来的位置上。</summary>
+        private InteractableProp Toss(Vector3 from, float delay)
+        {
+            _tossFrom = from;
+            _tossTo = transform.position;
+            _toss = 0f;
+            _tossDelay = delay;
+            if (transform.childCount > 0) _tossShade = transform.GetChild(0).localPosition;
+            _promptRoot.SetActive(false);
+            _sr.enabled = false;
+            return this;
+        }
+
+        private float _tossDelay;
+
+        private void TickToss()
+        {
+            if ((_tossDelay -= Time.deltaTime) > 0f) return;
+            _sr.enabled = true;
+            _toss += Time.deltaTime / 0.46f;
+            float u = Mathf.Min(1f, _toss), h = 4f * u * (1f - u) * 1.35f;
+            transform.position = Vector3.Lerp(_tossFrom, _tossTo, u) + Vector3.up * h;
+            transform.rotation = Quaternion.Euler(0f, 0f, (1f - u) * (_tossTo.x < _tossFrom.x ? 300f : -300f));
+            if (transform.childCount > 0) transform.GetChild(0).localPosition = Quaternion.Inverse(transform.rotation) * (_tossShade + Vector3.down * h / Mathf.Max(0.1f, transform.localScale.y));
+            if (u < 1f) return;
+            _toss = -1f;
+            transform.SetPositionAndRotation(_tossTo, Quaternion.identity);
+            if (transform.childCount > 0) transform.GetChild(0).localPosition = _tossShade;
+            Color c = PixelArtFactory.GetRarityColor(Tier);
+            ParticleField.Dust(_tossTo + Vector3.down * 0.35f, Vector2.up, 7, 180f, 2.2f, new Color(0.6f, 0.55f, 0.55f, 0.8f), 0.14f);
+            ParticleField.Sparks(_tossTo, Vector2.up, 6 + (int)Tier * 4, 180f, 5f, c, 0.06f, 0.35f);
+            VfxManager.Instance?.SpawnShockwave(_tossTo, 0.15f, 0.9f + (int)Tier * 0.25f, c, 0.28f, 0.08f);
+            ProceduralAudioManager.Instance?.PlaySfx("mat_W", 0.5f, 1.15f);
+        }
+
+        /// <summary>开箱：先抖，箱缝漏光；越稀有抖得越久、漏得越亮；然后弹开，东西抛出来。</summary>
+        private System.Collections.IEnumerator Burst()
+        {
+            Color c = PixelArtFactory.GetRarityColor(Tier);
+            Vector3 home = transform.position, size = transform.localScale;
+            float charge = 0.30f + (int)Tier * 0.09f, spark = 0f;
+            ProceduralAudioManager.Instance?.PlaySfx("chest_rattle", 0.8f, 1f + (int)Tier * 0.04f);
+            for (float t = 0f; t < charge; t += Time.deltaTime)
+            {
+                float k = t / charge;
+                transform.position = home + new Vector3(Mathf.Sin(t * 74f) * 0.035f * (0.4f + k), Mathf.Abs(Mathf.Sin(t * 37f)) * 0.05f * k, 0f);
+                transform.localScale = new Vector3(size.x * (1f + 0.07f * k), size.y * (1f - 0.09f * k), size.z);
+                if ((spark -= Time.deltaTime) <= 0f)
+                {
+                    spark = 0.05f;
+                    ParticleField.Sparks(home + new Vector3(Random.Range(-0.42f, 0.42f), 0.02f, 0f), Vector2.up, 1 + (int)Tier / 2, 26f, 3f + 3f * k, c, 0.055f, 0.3f);
+                }
+                yield return null;
+            }
+            _sr.sprite = PixelArtFactory.GetChestSprite(Tier, true);
+            ProceduralAudioManager.Instance?.PlaySfx("chest_open", 0.9f, 1f - (int)Tier * 0.02f);
+            VfxManager.Instance?.SpawnShockwave(home, 0.2f, 2.2f + (int)Tier * 0.4f, c, 0.3f);
+            ParticleField.Sparks(home + Vector3.up * 0.15f, Vector2.up, 14 + (int)Tier * 9, 65f, 8f + (int)Tier, c, 0.08f, 0.5f);
+            AtmosphereController.Flash(home, Color.Lerp(c, Color.white, 0.35f), 3.5f + (int)Tier, 1.3f, 0.35f);
+            if ((int)Tier >= 3) { GameFeel.HitStop(0.05f); CameraRig2D.Instance?.AddShake(0.12f); }
+            Drop(home + Vector3.up * 0.25f);
+            for (float t = 0f; t < 0.3f; t += Time.deltaTime)
+            {
+                float q = Mathf.Sin(t / 0.3f * Mathf.PI * 2f) * Mathf.Exp(-t * 9f) * 0.22f;
+                transform.position = home;
+                transform.localScale = new Vector3(size.x * (1f - q * 0.7f), size.y * (1f + q), size.z);
+                yield return null;
+            }
+            transform.localScale = size;
+        }
+
         private void Update()
         {
+            if (_toss >= 0f) { TickToss(); return; }
             if (PlayerController.Instance == null || _promptRoot == null) return;
 
             if (Kind == InteractableKind.ShopkeeperNpc)
@@ -664,11 +742,13 @@ namespace CrucibleOfEchoes
 
                 case InteractableKind.WeaponDrop:
                     player.AcquireWeapon(HeldWeapon);
+                    PickupShow.Play(player, _sr.sprite, Tier);
                     ConsumeSelf();
                     break;
 
                 case InteractableKind.RelicDrop:
                     player.AcquireRelic(HeldRelic);
+                    PickupShow.Play(player, _sr.sprite, Tier);
                     ConsumeSelf();
                     break;
 
@@ -688,6 +768,7 @@ namespace CrucibleOfEchoes
                     {
                         GameManager.Instance.SpendShards(ShardPrice);
                         player.AcquireWeapon(HeldWeapon);
+                        PickupShow.Play(player, _sr.sprite, Tier);
                         OwnerRoom?.ShopkeeperSay("「好眼力！这把器灵可是老夫压箱底的宝贝！」", new Color(0.45f, 1f, 0.65f));
                         ConsumeSelf();
                     }
@@ -695,6 +776,7 @@ namespace CrucibleOfEchoes
                     {
                         GameManager.Instance.SpendShards(ShardPrice);
                         player.AcquireRelic(HeldRelic);
+                        PickupShow.Play(player, _sr.sprite, Tier);
                         OwnerRoom?.ShopkeeperSay("「成交！戴上这件秘宝，双王也奈何不得你！」", new Color(0.45f, 1f, 0.65f));
                         ConsumeSelf();
                     }
@@ -790,10 +872,11 @@ namespace CrucibleOfEchoes
             }
 
             IsOpened = true;
-            _sr.sprite = PixelArtFactory.GetChestSprite(Tier, true);
-            ProceduralAudioManager.Instance?.PlaySfx("chest_open", 0.9f);
-            VfxManager.Instance?.SpawnShockwave(transform.position, 0.2f, 2.2f, PixelArtFactory.GetRarityColor(Tier), 0.3f);
+            StartCoroutine(Burst());
+        }
 
+        private void Drop(Vector3 mouth)
+        {
             bool rainbowMiracle = Random.value < 0.025f;
             int drops = rainbowMiracle ? 3 : 1;
             if (rainbowMiracle)
@@ -805,7 +888,7 @@ namespace CrucibleOfEchoes
                 var created = Random.value < 0.55f
                     ? CreateWeaponDrop(OwnerRoom, transform.position + offset, WeaponCatalog.RollByRarity(Tier, Tier))
                     : CreateRelicDrop(OwnerRoom, transform.position + offset, RelicCatalog.RollRelic(Tier, Tier));
-                OwnerRoom?.RegisterDynamicProp(created);
+                OwnerRoom?.RegisterDynamicProp(created.Toss(mouth, i * 0.09f));
             }
         }
 

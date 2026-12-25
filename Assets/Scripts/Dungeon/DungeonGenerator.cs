@@ -58,6 +58,7 @@ namespace CrucibleOfEchoes
         public void GenerateChamber(ChamberId chamber)
         {
             RoomPlan.Fresh(chamber);
+            FloorScars.Clear();
             ClearCurrentDungeon();
             _dungeonRoot = new GameObject($"Chamber_{chamber}").transform;
             _dungeonRoot.SetParent(transform);
@@ -156,6 +157,7 @@ namespace CrucibleOfEchoes
 
             // 2. 在所有相邻房间之间建造无缝物理火把石砖长廊 (Corridor Bridges)！
             BuildAllPhysicalCorridors(chamber);
+            foreach (RoomController r in Rooms.Values) DoorSign.Hang(r);
 
             EnterRoom(Rooms[Vector2Int.zero], true);
             HeroVoice.Cry(HeroVoice.Cue.Enter);

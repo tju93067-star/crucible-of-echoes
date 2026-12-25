@@ -358,6 +358,7 @@ namespace CrucibleOfEchoes
             for (int i = EnemyController.ActiveEnemies.Count - 1; i >= 0; i--)
             {
                 EnemyController e = EnemyController.ActiveEnemies[i];
+                if (e != null && e.Hidden) continue;
                 if (e == null || e.IsDead) continue;
                 Vector2 c = Carry(e.transform.position);
                 if (c != Vector2.zero) e.Drift(c * dt);

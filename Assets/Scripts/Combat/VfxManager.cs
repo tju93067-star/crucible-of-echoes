@@ -60,6 +60,7 @@ namespace CrucibleOfEchoes
             Shader sh = Shader.Find("Sprites/Default");
             _lineMat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
             ParticleField.Create(transform, _lineMat);
+            FloorScars.Create(transform, _lineMat);
             ShotTrails.Create(transform, _lineMat);
             ShotBursts.Create(transform);
             FoeCompass.Create(transform);

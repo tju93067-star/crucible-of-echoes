@@ -428,7 +428,12 @@ namespace CrucibleOfEchoes
                 ProceduralAudioManager.Instance.PlaySfx("explosion", 0.9f);
             // 首领倒下：一次长顿帧，接半秒慢动作，碎片铺满地面
             bool last = ActiveBosses.Count == 0;
-            GameFeel.HeavyStop(last ? 0.16f : 0.10f, 0.25f, last ? 0.75f : 0.35f);
+            if (last)
+            {
+                ProjectileManager.Instance?.FizzleFoeShots();
+                BossFall.Play(transform.position, Definition.PrimaryColor, Definition.SecondaryColor);
+            }
+            GameFeel.HeavyStop(last ? 0.16f : 0.10f, 0.25f, last ? 0.95f : 0.35f);
             CameraRig2D.Instance?.AddShake(last ? 0.55f : 0.38f);
             _rig.Shatter(BossStories.Find(Definition.Id)?.Death);
             ParticleField.Chunks(transform.position, Vector2.up, 46, 180f, 8.5f, Definition.PrimaryColor, Color.Lerp(Definition.PrimaryColor, Color.black, 0.6f), 0.22f, 0.8f, 2.4f, 6f);

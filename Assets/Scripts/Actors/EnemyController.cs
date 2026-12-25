@@ -68,7 +68,7 @@ namespace CrucibleOfEchoes
             IsElite = elite;
             IsMiniSplit = miniSplit;
 
-            float hpMult = (elite ? 1.85f : 1f) * (miniSplit ? 0.42f : 1f);
+            float hpMult = (elite ? 1.4f : 1f) * (miniSplit ? 0.42f : 1f);
             MaxHp = Mathf.Max(8f, def.MaxHp * hpMult * Balance.MobHp(def.Chamber));
             CurrentHp = MaxHp;
             _shield = MaxHp * Balance.ShieldShare;
@@ -104,11 +104,31 @@ namespace CrucibleOfEchoes
             _attackTimer = Random.Range(0.45f, def.AttackCooldown);
             if (def.Archetype != MonsterArchetype.BufferTotem && def.Archetype != MonsterArchetype.BerserkerCharger) _cue = MobCue.Create(transform);
             _strafeOffset = Random.insideUnitCircle.normalized;
+            if (elite && !miniSplit)
+            {
+                Badge = new EliteCrest(this, Rooted);
+                _rig.Tone = Badge.Tone;
+            }
             ActiveEnemies.Add(this);
         }
 
+        private MobEntrance _enter;
+
+        /// <summary>精英的纹章，普通怪没有。</summary>
+        public EliteCrest Badge { get; private set; }
+
+        /// <summary>纹章用：朝四周放一圈，rate 是平常弹速的几倍。</summary>
+        public void Ring(int count, float rate, float startDeg) => FireRing(transform.position, count, Definition.BulletSpeed * rate, startDeg);
+
+        /// <summary>圈还没画完，人还没出来。</summary>
+        public bool Hidden => _enter != null && _enter.Hidden;
+
+        /// <summary>先画圈、过一会儿再登场。成波出现的怪都走这里。</summary>
+        public void Arrive(float wait) => _enter = new MobEntrance(this, _motion.Vis, wait);
+
         private void OnDestroy()
         {
+            _enter?.Finish();
             ActiveEnemies.Remove(this);
         }
 
@@ -122,6 +142,11 @@ namespace CrucibleOfEchoes
             if (IsDead || (GameManager.Instance != null && GameManager.Instance.IsPaused)) return;
             if (GameManager.Instance != null && GameManager.Instance.State == GameManager.AppScreenState.RunDefeat) return; // 主角倒下后收手
 
+            if (_enter != null)
+            {
+                if (!_enter.Tick(Time.deltaTime)) return;
+                _enter = null;
+            }
             RunMemory.Acting(this);
             float dt = Time.deltaTime * (ProjectileManager.Instance != null ? ProjectileManager.Instance.EnemyBulletTimeScale : 1f);
             Unstick(Time.deltaTime);
@@ -235,6 +260,8 @@ namespace CrucibleOfEchoes
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             _motion.Tick(dt);
             _rig.Tick(dt, _motion.IsWhite, _motion.Tint, _stunTimer > 0f);
+            Badge?.Tick(_stunTimer > 0f ? 0f : dt, OnScreen);
+            _enter?.Pose();
         }
 
         private Transform ResolveTarget()
@@ -564,7 +591,9 @@ namespace CrucibleOfEchoes
         public void ApplyHit(float damage, Vector2 hitDir, float knockback, PayloadEffect p1, PayloadEffect p2, bool isCrit)
         {
             if (IsDead) return;
-            damage *= Difficulty.Damage;
+            if (_enter != null) { _enter.Finish(); _enter = null; }
+            damage *= Difficulty.Damage * EliteCrest.Shelter(this);
+            if (Badge != null) damage = Badge.Absorb(damage);
 
             // 正面举盾卫士：正面110度夹角格挡减免75%伤害并反弹警告！
             if (Definition.Archetype == MonsterArchetype.ShieldPhalanx && PlayerController.Instance != null)
@@ -609,10 +638,15 @@ namespace CrucibleOfEchoes
             CurrentHp -= finalDmg;
             if (Marks.Shatters(_chillTimer > 0f, CurrentHp, MaxHp, IsElite)) { CurrentHp = 0f; ParticleField.Chunks(transform.position, Vector2.up, 12, 180f, 5f, new Color(0.7f, 0.95f, 1f), Color.white, 0.11f, 0.5f, 1.4f, 3.6f); }
             bool lethal = CurrentHp <= 0f;
+            _blow = _blow * Mathf.Exp(-(Time.time - _blowAt) * 9f) + finalDmg / Mathf.Max(1f, MaxHp) * (isCrit ? 1.5f : 1f) + knockback * 0.006f;
+            _blowAt = Time.time;
             HitFeedback(hitDir, finalDmg, isCrit, lethal);
 
             if (ProceduralAudioManager.Instance != null)
-                ProceduralAudioManager.Instance.PlaySfx(isCrit ? "crit_hit" : "hit_enemy", 0.45f, Random.Range(0.92f, 1.10f));
+                {
+                if (isCrit) ProceduralAudioManager.Instance.PlaySfx("crit_hit", 0.45f, Random.Range(0.92f, 1.10f));
+                ProceduralAudioManager.Instance.PlayBody(Definition, isCrit ? 0.3f : 0.45f);
+            }
 
             if (VfxManager.Instance != null)
             {
@@ -625,6 +659,7 @@ namespace CrucibleOfEchoes
 
             if (CurrentHp <= 0f)
                 Die(hitDir);
+            else Badge?.Struck(hitDir);
         }
 
         /// <summary>打中的手感：闪白、被打歪、朝子弹来向喷出火花；暴击和击杀再加一瞬间的顿帧和镜头推力。</summary>
@@ -646,11 +681,26 @@ namespace CrucibleOfEchoes
         }
 
         /// <summary>阵亡：白色剪影胀开消散，身体碎成带颜色的木屑飞向子弹去的方向，落地弹两下。</summary>
+        private float _blow, _blowAt; // 眼前这一瞬间挨得有多重：散弹几颗一起算，连射攒不起来
+        private bool _flung;
+
+        /// <summary>最近一只倒下的怪在哪，清场的演出从那里散开。</summary>
+        public static Vector2 LastFall { get; private set; }
+
         private void DeathBurst(Vector2 dir)
         {
             float big = IsElite ? 1.6f : 1f;
             Vector2 p = transform.position, d = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.up;
             float spread = dir.sqrMagnitude > 0.001f ? 62f : 180f;
+            // 挨了重的一下就整个飞出去，落地再散架
+            if (_blow > 0.42f && !IsElite && !Rooted && dir.sqrMagnitude > 0.001f && CorpseFling.Take(_rig, this, d, Mathf.Lerp(8.5f, 14.5f, Mathf.Clamp01(_blow - 0.42f))))
+            {
+                _flung = true;
+                ParticleField.Sparks(p, d, 8, 40f, 9f, Definition.EyeOrCoreColor, 0.07f, 0.26f);
+                CameraRig2D.Instance?.Kick(d, 0.08f);
+                return;
+            }
+            MobStuff.Mark(Definition, p + Vector2.down * 0.34f, transform.lossyScale.x * (IsElite ? 1.35f : 1f));
             _rig.Shatter(d * (dir.sqrMagnitude > 0.001f ? 3.4f : 0.4f), IsElite ? 1.5f : 1f);
             ParticleField.Chunks(p, d, Mathf.RoundToInt(7 * big), spread, 5.2f * big, Definition.BodyColor, Color.Lerp(Definition.BodyColor, Color.black, 0.55f), 0.15f * big, 0.45f, 1.5f, 3.6f);
             ParticleField.Chunks(p, d, Mathf.RoundToInt(5 * big), spread, 4.4f, Definition.EyeOrCoreColor, Color.white, 0.09f, 0.55f, 1.0f, 4.2f);
@@ -759,10 +809,12 @@ namespace CrucibleOfEchoes
             IsDead = true;
             ActiveEnemies.Remove(this);
 
-            if (ProceduralAudioManager.Instance != null)
-                ProceduralAudioManager.Instance.PlaySfx(_plunged ? "mob_fall" : "enemy_die", _plunged ? 0.8f : 0.55f);
+            LastFall = transform.position;
             if (_plunged) _rig.Drop(lastHitDir);
             else DeathBurst(lastHitDir);
+            if (_plunged) ProceduralAudioManager.Instance?.PlaySfx("mob_fall", 0.8f);
+            else if (_flung) ProceduralAudioManager.Instance?.PlaySfx("fling", 0.6f, Random.Range(0.92f, 1.1f));
+            else ProceduralAudioManager.Instance?.PlayDeath(Definition, 0.55f);
             Marks.FoeDied(this, _burnTimer > 0f, _plunged);
             GunPairs.FoeDied(this, _plunged);
 

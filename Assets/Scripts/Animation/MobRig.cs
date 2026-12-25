@@ -19,7 +19,8 @@ namespace CrucibleOfEchoes
         private const float FootY = -0.56f;
 
         private readonly PartRig _rig;
-        private readonly Transform _owner, _node;
+        private readonly Transform _node;
+        private Transform _owner;
         private readonly SortingGroup _group;
         private readonly bool _elite;
         private readonly float _seed;
@@ -27,6 +28,8 @@ namespace CrucibleOfEchoes
         private Vector2 _prev, _vel, _look;
 
         public float Windup;
+        /// <summary>精英描边的颜色，跟着纹章走。</summary>
+        public Color Tone = new Color(1f, 0.72f, 0.20f);
 
         public static Sprite Icon(MonsterDefinition def)
         {
@@ -78,7 +81,7 @@ namespace CrucibleOfEchoes
         public void Tick(float dt, bool white, Color tint, bool stunned)
         {
             _rig.Paint(white, tint);
-            if (_elite) _rig.OutlineColor(Color.Lerp(new Color(1f, 0.72f, 0.20f), new Color(0.80f, 0.36f, 1f), 0.5f + 0.5f * Mathf.Sin(Time.time * 5f)));
+            if (_elite) _rig.OutlineColor(Color.Lerp(Tone, Color.white, 0.22f + 0.22f * Mathf.Sin(Time.time * 5f)));
             if (dt <= 0f) return;
             if (!stunned) _time += dt;
             Vector2 pos = _owner.position, v = (pos - _prev) / dt;
@@ -105,6 +108,16 @@ namespace CrucibleOfEchoes
                 Windup = Windup, CanFlip = true, Look = _look * 0.7f
             }, dt);
         }
+
+        /// <summary>整具身子交给别的物体带着走，比如被打飞。</summary>
+        public void Ride(Transform holder)
+        {
+            _owner = holder;
+            _node.SetParent(holder, true);
+            _group.sortingOrder = 0;
+        }
+
+        public void Dead(bool white, Color tint) => _rig.Paint(white, tint);
 
         /// <summary>掉进破洞，整个人沉到地板下面。</summary>
         public void Drop(Vector2 push)

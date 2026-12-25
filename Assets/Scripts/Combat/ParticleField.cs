@@ -13,6 +13,7 @@ namespace CrucibleOfEchoes
             public Vector2 Pos, Vel;
             public float Height, VHeight, Gravity, Drag, Rot, Spin, Size, Stretch, Life, MaxLife, Grow;
             public Color32 Col;
+            public bool Keep; // 落定后留在地上
         }
 
         private const int Max = 1500;
@@ -102,8 +103,8 @@ namespace CrucibleOfEchoes
             }
         }
 
-        /// <summary>带重力的碎片：怪物碎块、弹壳、木屑。落地弹两下，停住后淡出。</summary>
-        public static void Chunks(Vector2 pos, Vector2 dir, int n, float spread, float speed, Color a, Color b, float size = 0.10f, float height = 0.4f, float life = 0.9f, float hop = 3.2f)
+        /// <summary>带重力的碎片：怪物碎块、弹壳、木屑。落地弹两下；keep 的会留在地上。</summary>
+        public static void Chunks(Vector2 pos, Vector2 dir, int n, float spread, float speed, Color a, Color b, float size = 0.10f, float height = 0.4f, float life = 0.9f, float hop = 3.2f, bool keep = true)
         {
             if (_ground == null) return;
             float ang = dir.sqrMagnitude > 0.001f ? Ang(dir) : 0f;
@@ -114,7 +115,7 @@ namespace CrucibleOfEchoes
                 {
                     Pos = pos + Vector2.down * height, Height = height, Vel = Dir(ang + Random.Range(-spread, spread)) * speed * Random.Range(0.3f, 1.1f), Drag = 2.2f,
                     VHeight = hop * Random.Range(0.5f, 1.2f), Gravity = 14f, Rot = Random.Range(0f, 360f), Spin = Random.Range(-720f, 720f),
-                    Size = size * Random.Range(0.55f, 1.25f), Life = l, MaxLife = l, Col = Color.Lerp(a, b, Random.value)
+                    Size = size * Random.Range(0.55f, 1.25f), Life = l, MaxLife = l, Keep = keep, Col = Color.Lerp(a, b, Random.value)
                 });
             }
         }
@@ -126,6 +127,12 @@ namespace CrucibleOfEchoes
             _air.Add(new P { Pos = pos, Vel = vel, Drag = 0.8f, Size = size, Life = life, MaxLife = life, Rot = 45f, Col = col });
         }
 
+        private static Color32 Worn(Color32 c, float k)
+        {
+            float d = 1f - 0.72f * k;
+            return new Color32((byte)(c.r * d), (byte)(c.g * d), (byte)(c.b * d), (byte)(c.a * (1f - 0.22f * k)));
+        }
+
         private void LateUpdate()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -133,7 +140,12 @@ namespace CrucibleOfEchoes
             {
                 ref P p = ref _ps[i];
                 p.Life -= dt;
-                if (p.Life <= 0f) { _ps[i] = _ps[--_count]; continue; }
+                if (p.Life <= 0f)
+                {
+                    if (p.Keep && p.Gravity == 0f) FloorScars.Bit(p.Pos, p.Rot, p.Size, Worn(p.Col, 1f));
+                    _ps[i] = _ps[--_count];
+                    continue;
+                }
                 p.Vel *= Mathf.Exp(-p.Drag * dt);
                 p.Pos += p.Vel * dt;
                 p.VHeight -= p.Gravity * dt;
@@ -153,13 +165,14 @@ namespace CrucibleOfEchoes
             {
                 ref P p = ref _ps[i];
                 float t = p.Life / p.MaxLife;
-                float s = p.Size * 0.5f * Mathf.Clamp01(t * 2.4f);
+                bool stay = p.Keep && p.Gravity == 0f; // 不缩没，慢慢蒙上灰，最后交给地面
+                float s = p.Size * 0.5f * (stay ? 1f : Mathf.Clamp01(t * 2.4f));
                 float len = s, rot = p.Rot;
                 if (p.Stretch > 0f) { len = s + p.Vel.magnitude * p.Stretch * 0.5f; rot = Ang(p.Vel); }
                 Vector2 ax = Dir(rot) * len, ay = Dir(rot + 90f) * s, c = p.Pos + Vector2.up * p.Height;
                 int q = i * 4;
                 _v[q] = c - ax - ay; _v[q + 1] = c - ax + ay; _v[q + 2] = c + ax + ay; _v[q + 3] = c + ax - ay;
-                _c[q] = _c[q + 1] = _c[q + 2] = _c[q + 3] = p.Col;
+                _c[q] = _c[q + 1] = _c[q + 2] = _c[q + 3] = stay ? Worn(p.Col, Mathf.Clamp01(1.6f - t * 2f)) : p.Col;
             }
             for (int i = _count; i < _drawn; i++)
             {

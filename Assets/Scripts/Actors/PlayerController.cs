@@ -431,8 +431,30 @@ namespace CrucibleOfEchoes
             if (!dg.IsSolidAtWorld(tryX) && (room == null || !room.HoleAt(Foot(tryX)))) pos.x = tryX.x;
             Vector2 tryY = new Vector2(pos.x, pos.y + delta.y);
             if (!dg.IsSolidAtWorld(tryY) && (room == null || !room.HoleAt(Foot(tryY)))) pos.y = tryY.y;
+            // 擦着柱角、门框、洞沿走时，自己往空的那边让一点，不会被一个角挂住
+            if (!IsDashing)
+            {
+                float want = delta.magnitude, eps = want * 0.2f;
+                bool stuckX = Mathf.Abs(delta.x) > eps && pos.x != tryX.x && Mathf.Abs(delta.y) < want * 0.35f;
+                bool stuckY = Mathf.Abs(delta.y) > eps && pos.y != tryY.y && Mathf.Abs(delta.x) < want * 0.35f;
+                if (stuckX != stuckY)
+                {
+                    Vector2 go = stuckX ? new Vector2(Mathf.Sign(delta.x) * 0.12f, 0f) : new Vector2(0f, Mathf.Sign(delta.y) * 0.12f), side = stuckX ? Vector2.up : Vector2.right;
+                    for (float r = 0.12f; r <= CornerSlip; r += 0.1f)
+                    {
+                        float s = Free(dg, room, pos + side * r) && Free(dg, room, pos + side * r + go) ? 1f : Free(dg, room, pos - side * r) && Free(dg, room, pos - side * r + go) ? -1f : 0f;
+                        if (s == 0f) continue;
+                        Vector2 slip = pos + side * (s * Mathf.Min(want * 0.9f, r));
+                        if (Free(dg, room, slip)) pos = slip;
+                        break;
+                    }
+                }
+            }
             transform.position = pos;
         }
+
+        private const float CornerSlip = 0.42f;
+        private static bool Free(DungeonGenerator dg, RoomController room, Vector2 at) => !dg.IsSolidAtWorld(at) && (room == null || !room.HoleAt(Foot(at)));
 
         private WeaponRuntimeInstance _shownWeapon;
 
@@ -1028,7 +1050,7 @@ namespace CrucibleOfEchoes
 
         public void TakeDamage(int halfHearts)
         {
-            if (IsInvulnerable || CurrentHalfHearts <= 0 || Ending.Pending) return;
+            if (IsInvulnerable || CurrentHalfHearts <= 0 || Ending.Pending || BossFall.On) return;
 
             _mercyInvulnTimer = 1.25f;
             if (DungeonGenerator.Instance?.CurrentRoom != null)

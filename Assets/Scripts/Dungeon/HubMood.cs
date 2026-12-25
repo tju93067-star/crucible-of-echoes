@@ -10,7 +10,7 @@ namespace CrucibleOfEchoes
     /// </summary>
     public class HubMood : MonoBehaviour
     {
-        private class Lamp { public SpriteRenderer Sr; public Light2D Light; public Vector2 At; public float Rise, Seed, Size, Age; }
+        private class Lamp { public SpriteRenderer Sr; public Light2D Light; public Vector2 At; public float Rise, Seed, Size, Age, Fade; }
 
         private const float Left = -15f, Right = 15f, Low = -11f, High = 13.5f;
         private const int Lamps = 18, Lit = 7;
@@ -78,7 +78,11 @@ namespace CrucibleOfEchoes
                 l.Sr.transform.rotation = Quaternion.Euler(0f, 0f, -Mathf.Cos(t * 0.55f + l.Seed) * 5f);
                 l.Sr.transform.localScale = Vector3.one * (l.Size / Mathf.Max(0.01f, _art[0].bounds.size.y) * 1.18f);
                 l.Sr.sprite = _art[Mathf.Repeat(t * 5f + l.Seed, 1f) < 0.5f ? 0 : 1];
-                l.Sr.color = new Color(1f, 1f, 1f, seen);
+                // 飘到主角面前时让开，变得半透明
+                PlayerController p = PlayerController.Instance;
+                float near = p != null ? Mathf.Clamp01(1.9f - ((Vector2)p.transform.position - (Vector2)l.Sr.transform.position).magnitude) : 0f;
+                l.Fade = Mathf.MoveTowards(l.Fade, near, dt * 3f);
+                l.Sr.color = new Color(1f, 1f, 1f, seen * (1f - 0.72f * l.Fade));
                 if (l.Light != null) l.Light.intensity = seen * (0.55f + 0.08f * Mathf.Sin(t * 9f + l.Seed));
             }
         }

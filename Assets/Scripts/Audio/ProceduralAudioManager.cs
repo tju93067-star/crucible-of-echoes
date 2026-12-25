@@ -53,6 +53,32 @@ namespace CrucibleOfEchoes
             Make("deny", 0.13f, "wood 220 0 .07 .8; wood 175 0 .09 .8 @.095; room .08");
             Make("boss_roar", 0.24f, "caw 92 58 .85 1 .55; caw 138 84 .80 .5 .8; thump 90 34 .60 .8; blast 700 180 .70 .5; room .42");
             Make("explosion", 0.24f, "thump 130 32 .42 1; blast 2400 160 .42 1; crackle 700 2200 .36 .35 80 @.05; room .26");
+            // 怪是什么做的，打上去和碎掉就是什么声
+            Make("mat_M", 0.15f, "thump 200 84 .06 .7; metal 860 0 .10 .55 3200; click 2600 0 .02 .5; room .07");
+            Make("die_M", 0.18f, "thump 160 44 .18 .9; metal 420 0 .34 .5 2200; metal 1180 0 .20 .35 4200 @.05; crackle 1800 4200 .22 .35 70 @.06; room .16");
+            Make("mat_S", 0.15f, "thump 150 62 .06 .6; wood 460 0 .035 .9; crackle 1400 4200 .10 .9 120; click 1700 0 .02 .6; room .07");
+            Make("die_S", 0.18f, "thump 120 36 .26 1; crackle 900 3600 .36 .9 60 @.02; blast 1100 260 .14 .5; wood 380 0 .05 .6 @.10; wood 300 0 .05 .5 @.19; room .16");
+            Make("mat_F", 0.15f, "thump 190 78 .08 1; blast 1300 420 .05 .6; squelch 300 520 .05 .3 26; room .05");
+            Make("die_F", 0.18f, "thump 150 44 .20 1; blast 1200 240 .16 .6; squelch 260 620 .16 .5 22 @.03; room .12");
+            Make("mat_G", 0.15f, "thump 170 70 .06 .6; squelch 360 860 .10 .9 24; chirp 300 520 .05 .3; room .06");
+            Make("die_G", 0.18f, "squelch 280 980 .24 1 18; thump 130 40 .18 .7; chirp 520 160 .16 .4; squelch 700 300 .12 .5 30 @.14; room .14");
+            Make("mat_I", 0.15f, "thump 180 80 .05 .6; bell 2349 0 .10 .35; crackle 3200 7200 .09 .7 240; room .10");
+            Make("die_I", 0.18f, "thump 140 46 .14 .7; crackle 2600 7600 .34 .8 150; bell 1976 0 .22 .3; bell 2637 0 .26 .25 @.06; room .24");
+            Make("mat_P", 0.15f, "thump 190 90 .05 .5; paper 1700 900 .09 .9; air 2200 1200 .05 .4; room .04");
+            Make("die_P", 0.18f, "thump 150 52 .12 .6; paper 2200 700 .26 1; paper 1200 2400 .16 .6 @.09; air 2600 700 .22 .4; room .10");
+            Make("mat_W", 0.15f, "thump 180 80 .06 .7; wood 300 0 .06 .9; crackle 900 2200 .05 .3 120; room .06");
+            Make("die_W", 0.18f, "thump 150 46 .16 .9; wood 210 0 .10 .9; wood 330 0 .07 .7 @.05; crackle 800 2600 .24 .5 80 @.03; room .12");
+            Make("mat_C", 0.15f, "thump 190 90 .04 .5; tine 1568 0 .12 .5; crackle 4000 8000 .07 .5 220; room .10");
+            Make("die_C", 0.18f, "thump 140 50 .12 .6; crackle 3400 8600 .30 .8 130; tine 1319 0 .30 .4; tine 1760 0 .26 .3 @.04; tine 2349 0 .22 .25 @.09; room .26");
+            Make("mat_E", 0.15f, "thump 160 60 .07 .6; choir 294 220 .12 .6; air 1400 600 .09 .5; room .14");
+            Make("die_E", 0.18f, "chirp 520 90 .34 .6; choir 330 147 .40 .7; air 1800 300 .34 .5; thump 110 38 .20 .6; room .30");
+            Make("wave", 0.15f, "paper 700 2100 .42 .9; air 420 1500 .44 .7; choir 131 165 .50 .25; thump 90 50 .16 .4; room .22");
+            Make("chest_rattle", 0.15f, "wood 250 0 .05 .9; metal 900 0 .05 .2 2600; wood 220 0 .05 .8 @.08; wood 270 0 .05 .9 @.15; metal 1100 0 .05 .2 2800 @.15; wood 240 0 .05 .9 @.21; wood 300 0 .05 1 @.26; room .08");
+            Make("fling", 0.18f, "thump 180 52 .14 1; air 700 2400 .26 .7 .4; chirp 300 620 .12 .25; room .10");
+            // 濒死的两下心跳、清场、首领倒下
+            Make("heart", 0.16f, "thump 128 58 .11 1; wood 150 0 .05 .35; thump 104 48 .15 .85 @.19; wood 120 0 .05 .25 @.19");
+            Make("room_clear", 0.17f, "thump 120 50 .22 .6; bell 196 0 1.1 .35; tine 587 0 .5 .4 @.03; tine 880 0 .6 .45 @.11; tine 1175 0 .9 .5 @.20; choir 294 294 .6 .25 @.08; room .34");
+            Make("boss_fall", 0.26f, "thump 110 26 .9 1; blast 1800 110 .8 .8; crackle 400 1800 .9 .5 50 @.08; bell 98 0 2.2 .5 @.12; choir 196 98 1.4 .35 @.10; room .42");
             // 楼层机关
             Make("mob_fall", 0.16f, "chirp 820 130 .46 .7; air 2600 500 .5 .4; thump 90 38 .20 .5 @.46; room .34");
             Make("hero_fall", 0.20f, "chirp 560 90 .52 .8; air 2200 380 .55 .6; thump 80 34 .24 .7 @.5; room .36");
@@ -116,6 +142,18 @@ namespace CrucibleOfEchoes
             _lastHitKey = kind;
             PlaySfx("hit_" + kind, volume, Random.Range(0.92f, 1.1f));
         }
+
+        private float _lastBody;
+
+        /// <summary>怪身上的材质声。一排散弹同时打中只响一声。</summary>
+        public void PlayBody(MonsterDefinition def, float volume)
+        {
+            if (Time.unscaledTime - _lastBody < 0.022f) return;
+            _lastBody = Time.unscaledTime;
+            PlaySfx("mat_" + MobStuff.Of(def), volume, Random.Range(0.90f, 1.12f));
+        }
+
+        public void PlayDeath(MonsterDefinition def, float volume) => PlaySfx("die_" + MobStuff.Of(def), volume, Random.Range(0.94f, 1.08f) / Mathf.Max(0.8f, Mathf.Sqrt(def.Scale)));
 
         public void PlaySfx(string key, float volumeMult = 0.8f, float pitch = 1f)
         {

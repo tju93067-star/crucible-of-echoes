@@ -347,6 +347,7 @@ namespace CrucibleOfEchoes
                         if (d.IsExplosiveBarrel)
                         {
                             VfxManager.Instance?.SpawnShockwave(d.Pos, 0.2f, 2.8f, new Color(1f, 0.45f, 0.15f), 0.3f, 0.18f);
+                            FloorScars.Stain("soot", d.Pos, 3.6f, new Color(0.10f, 0.06f, 0.10f, 0.55f));
                             ProceduralAudioManager.Instance?.PlaySfx("explosion", 0.85f);
                             ProjectileManager.Instance?.DamageEnemiesInRadius(d.Pos, 2.8f, 45f, PayloadEffect.IgniteBurn);
                             RevealSecretWallsNear(d.Pos, 3.8f);
@@ -493,10 +494,10 @@ namespace CrucibleOfEchoes
                 Vector2 spawnPos = FindSpawnPoint(playerPos, at, taken);
                 taken.Add(spawnPos);
                 bool elite = forceElites || (Vows.On(Vow.Bounty) && _aliveEnemiesInWave == 0) || Random.value < (0.08f + curse * 0.05f);
-                VfxManager.Instance?.SpawnShockwave(spawnPos, 0.7f, 0.15f, def.EyeOrCoreColor, 0.25f);
-                EnemyController.Spawn(def, spawnPos, this, elite);
+                EnemyController.Spawn(def, spawnPos, this, elite).Arrive(0.55f + _aliveEnemiesInWave * 0.06f + (elite ? 0.12f : 0f));
                 _aliveEnemiesInWave++;
             }
+            ProceduralAudioManager.Instance?.PlaySfx("wave", 0.6f);
         }
 
         /// <summary>随机看十几处空地，挑最合这个站位的一处；离主角太近或挤在一起的不要。</summary>
@@ -697,11 +698,24 @@ namespace CrucibleOfEchoes
             _dryRooms = 0;
         }
 
+        /// <summary>清场：最后一下慢半拍，一圈光从它倒下的地方推到墙边，还在飞的敌弹跟着熄掉。</summary>
+        private void ClearFlourish()
+        {
+            Vector2 at = ContainsWorldBounds(EnemyController.LastFall) ? EnemyController.LastFall : (Vector2)WorldCenter;
+            ProjectileManager.Instance?.FizzleFoeShots();
+            GameFeel.HeavyStop(0.07f, 0.35f, 0.32f);
+            Color gold = new Color(1f, 0.86f, 0.52f);
+            VfxManager.Instance?.SpawnShockwave(at, 0.3f, 9f, gold, 0.6f, 0.10f);
+            AtmosphereController.Flash(at, gold, 9f, 0.9f, 0.45f);
+            ParticleField.Sparks(at, Vector2.up, 22, 180f, 11f, gold, 0.07f, 0.45f);
+            ProceduralAudioManager.Instance?.PlaySfx("room_clear", 0.75f);
+        }
+
         private void CompleteRoomClear()
         {
             Cleared = true;
             LockDoors(false);
-            ProceduralAudioManager.Instance?.PlaySfx("reload_ok", 0.7f);
+            ClearFlourish();
 
             if (!PlayerTookDamageInRoom)
                 GameManager.Instance?.AddCrucibleShards(3, WorldCenter);
@@ -739,7 +753,18 @@ namespace CrucibleOfEchoes
         public void NotifyBossEncounterCleared()
         {
             Cleared = true;
+            StartCoroutine(AfterTheFall());
+        }
+
+        /// <summary>等首领炸完最后一声，再开门、摆奖励，不抢它倒下的戏。</summary>
+        private System.Collections.IEnumerator AfterTheFall()
+        {
+            yield return new WaitForSecondsRealtime(BossFall.Length);
+            while (Time.timeScale == 0f) yield return null;
             LockDoors(false);
+            ProceduralAudioManager.Instance?.PlaySfx("room_clear", 0.6f, 0.84f);
+            VfxManager.Instance?.SpawnShockwave(WorldCenter, 0.3f, 4.2f, new Color(1f, 0.86f, 0.52f), 0.5f, 0.10f);
+            ParticleField.Sparks(WorldCenter, Vector2.up, 26, 180f, 8f, new Color(1f, 0.86f, 0.52f), 0.08f, 0.5f);
 
             if (!PlayerTookDamageInRoom)
                 _props.Add(InteractableProp.CreateSupply(this, WorldCenter + new Vector3(0f, 1.4f, 0f), SupplySubType.MasterSeal));
@@ -753,7 +778,7 @@ namespace CrucibleOfEchoes
             if (Chamber == ChamberId.MyriadCrucibleCore)
             {
                 Ending.Begin(); // 炉门前先选一条路，再收场
-                return;
+                yield break;
             }
 
             _props.Add(InteractableProp.CreateSpiritFlame(this, WorldCenter + new Vector3(0f, -0.6f, 0f)));
@@ -891,7 +916,7 @@ namespace CrucibleOfEchoes
             for (int i = _props.Count - 1; i >= 0; i--)
             {
                 var p = _props[i];
-                if (p == null || p.IsOpened || (p.Kind == InteractableKind.FlipWorkbench && p.TableFlipped)) continue;
+                if (p == null || p.IsOpened || p.Flying || (p.Kind == InteractableKind.FlipWorkbench && p.TableFlipped)) continue;
                 float limit = p.Kind == InteractableKind.ShopkeeperNpc ? 2.8f : 1.95f;
                 float d2 = ((Vector2)p.transform.position - playerPos).sqrMagnitude;
                 if (d2 <= limit * limit && d2 < best) { best = d2; bestProp = p; }
