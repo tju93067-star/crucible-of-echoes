@@ -142,6 +142,7 @@ namespace CrucibleOfEchoes
                 ? SanctuaryHubController.Instance.GetSpawnPoint()
                 : Vector3.zero;
             PlayerController.Instance.transform.position = spawn;
+            CameraRig2D.Instance?.Focus(null); // 倒下时镜头盯着主角倒地的地方，回来要松开
             if (CameraRig2D.Instance != null)
                 CameraRig2D.Instance.transform.position = new Vector3(spawn.x, spawn.y, -10f);
 
