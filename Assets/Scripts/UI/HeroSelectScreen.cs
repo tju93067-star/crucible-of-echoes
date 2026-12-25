@@ -31,6 +31,11 @@ namespace CrucibleOfEchoes
         private readonly List<Image> _tabBg = new List<Image>();
         private readonly List<Image> _tabBody = new List<Image>();
         private readonly List<Text> _tabName = new List<Text>();
+        private readonly Image[] _drops = new Image[Inks.Count], _locks = new Image[Inks.Count];
+        private Image _dropRing;
+        private Text _inkName, _inkNeed;
+        private int _ink;
+        private float _inkPop;
 
         public static HeroSelectScreen Create(Transform canvasRoot)
         {
@@ -48,12 +53,17 @@ namespace CrucibleOfEchoes
             _index = Mathf.Max(0, HeroRoster.Kits.FindIndex(k => k.ClassId == current));
             Keys.Eat();
             _root.SetActive(true);
+            Dress(Inks.Worn(HeroRoster.Kits[_index].ClassId));
             Refresh();
         }
 
         public void Close()
         {
             Keys.Eat();
+            int hero = HeroRoster.Kits[_index].ClassId;
+            HeroArt.TryHero = -1;
+            _living.Show($"hero_{hero}");
+            Inks.Tidy(hero, Inks.Worn(hero));
             _root.SetActive(false);
         }
 
@@ -63,7 +73,30 @@ namespace CrucibleOfEchoes
             _index = ((i % n) + n) % n;
             _swapTimer = 0.22f;
             ProceduralAudioManager.Instance?.PlaySfx("pickup", 0.4f, 1.1f);
+            Dress(Inks.Worn(HeroRoster.Kits[_index].ClassId));
             Refresh();
+        }
+
+        private void Dress(int ink)
+        {
+            _ink = ink;
+            HeroArt.TryHero = HeroRoster.Kits[_index].ClassId;
+            HeroArt.TryInk = ink;
+        }
+
+        /// <summary>换一套墨色：解锁了的直接穿上；没解锁的也能先看看印出来什么样。</summary>
+        public void PickInk(int k)
+        {
+            k = ((k % Inks.Count) + Inks.Count) % Inks.Count;
+            if (k == _ink) return;
+            int hero = HeroRoster.Kits[_index].ClassId, was = _ink;
+            Dress(k);
+            _inkPop = 0.25f;
+            bool own = Inks.Unlocked(hero, k);
+            if (own) Inks.Wear(hero, k);
+            ProceduralAudioManager.Instance?.PlaySfx(own ? "echo_pulse" : "pickup", own ? 0.5f : 0.35f, own ? 1.4f : 0.7f);
+            Refresh();
+            Inks.Tidy(hero, k);
         }
 
         public void Confirm()
@@ -92,6 +125,26 @@ namespace CrucibleOfEchoes
             _living = LivingPortrait.Create(poster);
             _living.Focus = new Vector2(400f, 455f);
             _posterEdge = CrucibleUIBuilder.CreateRect("PosterEdge", root, BL, BL, BL, new Vector2(800f, 170f), new Vector2(4f, 910f)).gameObject.AddComponent<Image>();
+            // 重印：海报下沿一排墨滴
+            Image inkPlate = CrucibleUIBuilder.CreateRect("InkPlate", root, BL, BL, BL, new Vector2(0f, 171f), new Vector2(800f, 104f)).gameObject.AddComponent<Image>();
+            inkPlate.color = new Color(0.026f, 0.020f, 0.042f, 0.80f);
+            inkPlate.gameObject.AddComponent<Canvas>(); // 立绘是独立画布，要盖在它上面也得独立
+            inkPlate.gameObject.AddComponent<GraphicRaycaster>();
+            _dropRing = CrucibleUIBuilder.CreateSpriteIcon("Ring", inkPlate.transform, CrucibleUIBuilder.SoftGlow, BL, BL, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 150f), false);
+            for (int i = 0; i < Inks.Count; i++)
+            {
+                int k = i;
+                _drops[i] = CrucibleUIBuilder.CreateSpriteIcon($"Ink_{i}", inkPlate.transform, null, BL, BL, new Vector2(0.5f, 0.5f), new Vector2(104f + i * 92f, 52f), new Vector2(80f, 80f));
+                _drops[i].raycastTarget = true;
+                Button b = _drops[i].gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.None;
+                b.navigation = new Navigation { mode = Navigation.Mode.None };
+                b.onClick.AddListener(() => PickInk(k));
+                _locks[i] = CrucibleUIBuilder.CreateSpriteIcon("Lock", _drops[i].transform, Resources.Load<Sprite>("UI/ink_lock"), BL, BL, new Vector2(0.5f, 0.5f), new Vector2(60f, 20f), new Vector2(46f, 46f));
+            }
+            _inkName = CrucibleUIBuilder.CreateText("InkName", inkPlate.transform, "", 34, new Color(0.98f, 0.95f, 0.90f), TextAnchor.MiddleLeft, FontStyle.Bold, BL, BL, new Vector2(0f, 0.5f), new Vector2(462f, 66f), new Vector2(320f, 48f));
+            _inkName.font = CrucibleUIBuilder.GetTitleFont();
+            _inkNeed = CrucibleUIBuilder.CreateText("InkNeed", inkPlate.transform, "", 17, Muted, TextAnchor.MiddleLeft, FontStyle.Normal, BL, BL, new Vector2(0f, 0.5f), new Vector2(464f, 30f), new Vector2(330f, 26f));
             Image plate = CrucibleUIBuilder.CreateRect("HeadPlate", root, TL, TL, TL, new Vector2(0f, -30f), new Vector2(352f, 58f)).gameObject.AddComponent<Image>();
             plate.color = new Color(0.026f, 0.020f, 0.042f, 0.88f);
 
@@ -169,11 +222,11 @@ namespace CrucibleOfEchoes
         private void Refresh()
         {
             HeroKit kit = HeroRoster.Kits[_index];
-            Color theme = Color.Lerp(kit.Theme, Color.white, 0.18f);
+            Color tone = _ink > 0 ? Inks.Get(kit.ClassId, _ink).C : kit.Theme, theme = Color.Lerp(tone, Color.white, 0.18f); // 整页跟着墨色走
 
-            _glow.color = new Color(kit.Theme.r, kit.Theme.g, kit.Theme.b, 0.16f);
-            _accentBar.color = kit.Theme;
-            _posterEdge.color = kit.Theme;
+            _glow.color = new Color(tone.r, tone.g, tone.b, 0.16f);
+            _accentBar.color = tone;
+            _posterEdge.color = tone;
             _portrait.sprite = HeroArt.Portrait(kit.ClassId);
             _portrait.enabled = !_living.Show($"hero_{kit.ClassId}");
             _role.text = kit.Role;
@@ -182,6 +235,20 @@ namespace CrucibleOfEchoes
             _epithet.text = kit.Epithet;
             _tagline.text = kit.Tagline;
             _tip.text = CrucibleUIBuilder.Fit(_tip, kit.PairingTip, 17, 15);
+
+            for (int k = 0; k < Inks.Count; k++)
+            {
+                bool own = Inks.Unlocked(kit.ClassId, k);
+                _drops[k].sprite = Inks.Drop(kit.ClassId, k);
+                _drops[k].color = own ? Color.white : new Color(0.55f, 0.52f, 0.60f);
+                _locks[k].enabled = !own;
+            }
+            _dropRing.rectTransform.anchoredPosition = new Vector2(104f + _ink * 92f, 52f);
+            Color wet = Inks.Get(kit.ClassId, _ink).C;
+            _dropRing.color = new Color(wet.r, wet.g, wet.b, 0.55f);
+            _inkName.text = Inks.Get(kit.ClassId, _ink).NameCn;
+            _inkNeed.text = Inks.Unlocked(kit.ClassId, _ink) ? Keys.Word("W / S 换墨色", "十字键上下换墨色", "方向键上下换墨色")
+                : Inks.Need[_ink] <= 0 ? $"用{kit.ShortName}凯旋一次解锁" : $"用{kit.ShortName}背着 {Inks.Need[_ink]} 度誓约凯旋解锁";
 
             int[] vals = { kit.Firepower, kit.Survival, kit.Mobility, kit.Control };
             for (int s = 0; s < 4; s++)
@@ -230,6 +297,10 @@ namespace CrucibleOfEchoes
             _portrait.rectTransform.localScale = Vector3.one * (1.012f + Mathf.Sin(Time.unscaledTime * 0.5f) * 0.012f + slide * 0.04f);
             _glow.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 1.1f) * 0.05f);
 
+            _inkPop = Mathf.Max(0f, _inkPop - dt);
+            for (int k = 0; k < Inks.Count; k++)
+                _drops[k].rectTransform.localScale = Vector3.one * (k == _ink ? 1.08f + 0.35f * Mathf.Sin(_inkPop / 0.25f * Mathf.PI) * (_inkPop > 0f ? 1f : 0f) : 0.86f);
+
             _animTimer += dt;
             if (_animTimer > 0.16f)
             {
@@ -240,6 +311,8 @@ namespace CrucibleOfEchoes
 
             if (Keys.Down(KeyCode.A) || Keys.Down(KeyCode.LeftArrow)) Select(_index - 1);
             else if (Keys.Down(KeyCode.D) || Keys.Down(KeyCode.RightArrow)) Select(_index + 1);
+            else if (Keys.Down(KeyCode.W) || Keys.Down(KeyCode.UpArrow)) PickInk(_ink - 1);
+            else if (Keys.Down(KeyCode.S) || Keys.Down(KeyCode.DownArrow)) PickInk(_ink + 1);
             else if (Keys.Down(KeyCode.Return) || Keys.Down(KeyCode.KeypadEnter)) Confirm();
             else
                 for (int i = 0; i < HeroRoster.Kits.Count; i++)

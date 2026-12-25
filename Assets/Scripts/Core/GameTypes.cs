@@ -184,6 +184,7 @@ namespace CrucibleOfEchoes
         public int BonusProjectiles;
         public PayloadEffect BonusPayload;
         public string DescriptionCn;
+        [NonSerialized] public GunPairs.Pair Pair; // 合璧才有
     }
 
     [Serializable]

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace CrucibleOfEchoes
@@ -14,7 +15,8 @@ namespace CrucibleOfEchoes
         SupplyPickup,
         FlipWorkbench,
         ChamberPortal,
-        SecretFloorHatch
+        SecretFloorHatch,
+        SpiritFlame       // 器灵之火：三选一炉印
     }
 
     public enum SupplySubType
@@ -42,6 +44,8 @@ namespace CrucibleOfEchoes
         public bool IsOpened;
         public bool IsMimic;
         public int ShardPrice;
+        public List<MarkDefinition> Offer; // 这团火里的三枚炉印，第一次打开时定下来
+        public int Rerolls;
 
         public WeaponDefinition HeldWeapon;
         public RelicDefinition HeldRelic;
@@ -226,6 +230,7 @@ namespace CrucibleOfEchoes
             p.Kind = InteractableKind.ShopStall;
 
             float discount = (PlayerController.Instance != null && PlayerController.Instance.ClassDef.Id == 3) ? 0.85f : 1f;
+            if (Vows.On(Vow.Dear)) discount *= 2f;
             p.ShardPrice = Mathf.Max(5, Mathf.RoundToInt(basePrice * discount));
 
             if (wpn != null)
@@ -351,6 +356,36 @@ namespace CrucibleOfEchoes
             p.PropHp = 50f;
             p.InitVisual(ShotArt.Get("table")[0], "[E] 掀桌立起战术掩体", new Color(0.92f, 0.85f, 0.72f));
             return p;
+        }
+
+        /// <summary>器灵之火：小炉子里一团青紫色的火，碰一下就能选炉印。</summary>
+        public static InteractableProp CreateSpiritFlame(RoomController room, Vector3 pos)
+        {
+            pos = room.Ground(pos);
+            GameObject go = new GameObject("SpiritFlame");
+            go.transform.SetParent(room.transform);
+            go.transform.position = pos;
+            SpawnGroundShadow(go.transform, new Vector3(0f, -0.42f, 0f), 1.1f);
+            var p = go.AddComponent<InteractableProp>();
+            p.OwnerRoom = room;
+            p.Kind = InteractableKind.SpiritFlame;
+            p.InitVisual(ShotArt.Get("kiln")[0], "【器灵之火】 [E] 选一枚炉印", new Color(0.62f, 0.88f, 1f));
+            SpriteLoop.Play(p._sr, "kiln", 9f);
+            AtmosphereController.AddFire(go.transform, pos + Vector3.up * 0.4f, new Color(0.45f, 0.78f, 1f), 4.2f, 1.1f);
+            VfxManager.Instance?.SpawnShockwave(pos, 0.2f, 2.2f, new Color(0.45f, 0.85f, 1f), 0.4f, 0.12f);
+            return p;
+        }
+
+        /// <summary>选好了：火苗窜起来，散成火星，炉子熄掉。</summary>
+        public void MarkTaken()
+        {
+            Vector2 at = transform.position;
+            ParticleField.Sparks(at + Vector2.up * 0.5f, Vector2.up, 34, 55f, 8f, new Color(0.5f, 0.9f, 1f), 0.09f, 0.6f);
+            VfxManager.Instance?.SpawnShockwave(at, 0.2f, 3.2f, new Color(0.5f, 0.88f, 1f), 0.36f, 0.14f);
+            AtmosphereController.Flash(at, new Color(0.6f, 0.9f, 1f), 5f, 1.8f, 0.35f);
+            PlayerController.Instance?.Rig?.White(0.12f);
+            CameraRig2D.Instance?.AddShake(0.12f);
+            ConsumeSelf();
         }
 
         public static InteractableProp CreatePortal(RoomController room, Vector3 pos, bool secretHatch)
@@ -525,6 +560,8 @@ namespace CrucibleOfEchoes
                     transform.localPosition = new Vector3(transform.localPosition.x, transform.localPosition.y + hoverY * Time.deltaTime, 0f);
             }
 
+            if (HeldWeapon != null) PairHint();
+
             if (Kind == InteractableKind.SupplyPickup && !IsOpened && AutoPickup(PlayerController.Instance)) return;
 
             float triggerDist = Kind == InteractableKind.ShopkeeperNpc ? 2.8f : 1.95f;
@@ -534,6 +571,39 @@ namespace CrucibleOfEchoes
                 _promptRoot.SetActive(showPrompt);
             if (showPrompt) RefreshPromptMode();
             if (_priceTagObj != null && _priceTagObj.activeSelf != ScreenText.On) _priceTagObj.SetActive(ScreenText.On);
+        }
+
+        private SpriteRenderer _star, _mateIcon;
+
+        /// <summary>地上或货架上这把枪的搭档就在你背上：背后亮一颗星，旁边露出搭档的样子。</summary>
+        private void PairHint()
+        {
+            int mate = GunPairs.Mate(HeldWeapon.Id);
+            bool show = false;
+            if (mate > 0 && !IsOpened) foreach (WeaponRuntimeInstance w in PlayerController.Instance.Arsenal) if (w.Def.Id == mate) { show = true; break; }
+            if (_star == null)
+            {
+                if (!show) return;
+                _star = new GameObject("PairStar").AddComponent<SpriteRenderer>();
+                _star.transform.SetParent(transform, false);
+                _star.sprite = Resources.Load<Sprite>("UI/clash_star");
+                _star.sortingLayerID = _sr.sortingLayerID;
+                _star.sortingOrder = _sr.sortingOrder - 1;
+                _mateIcon = new GameObject("PairMate").AddComponent<SpriteRenderer>();
+                _mateIcon.transform.SetParent(transform, false);
+                _mateIcon.sprite = PixelArtFactory.GetWeaponSprite(WeaponCatalog.Get(mate));
+                _mateIcon.sortingLayerID = _sr.sortingLayerID;
+                _mateIcon.sortingOrder = _sr.sortingOrder + 1;
+                if (AtmosphereController.Instance != null) _star.sharedMaterial = AtmosphereController.Instance.UnlitSprite;
+            }
+            if (_star.enabled != show) _star.enabled = _mateIcon.enabled = show;
+            if (!show) return;
+            float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(Time.time * 2.4f + _bobSeed)), 6f);
+            _star.transform.localScale = Vector3.one * (1.12f + 0.14f * beat);
+            _star.transform.rotation = Quaternion.Euler(0f, 0f, 6f * Mathf.Sin(Time.time * 1.3f));
+            _mateIcon.transform.localPosition = new Vector3(0.66f, 0.62f + 0.04f * beat, 0f);
+            _mateIcon.transform.localScale = Vector3.one * 0.52f;
+            _mateIcon.transform.rotation = Quaternion.Euler(0f, 0f, 18f);
         }
 
         private float _age, _pull;
@@ -649,6 +719,10 @@ namespace CrucibleOfEchoes
 
                 case InteractableKind.MysteryShrine:
                     ActivateShrine(player);
+                    break;
+
+                case InteractableKind.SpiritFlame:
+                    MarkPicker.Instance?.Open(this);
                     break;
 
                 case InteractableKind.ChamberPortal:

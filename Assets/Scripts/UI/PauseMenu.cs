@@ -12,11 +12,11 @@ namespace CrucibleOfEchoes
 
         private static readonly Vector2 Mid = new Vector2(0.5f, 0.5f), Left = new Vector2(0f, 0.5f);
 
-        private RectTransform _route, _loot, _run, _poster;
+        private RectTransform _route, _loot, _seals, _run, _poster;
         private LivingPortrait _living;
         private SlashMenu _runMenu, _hubMenu, _menu;
         private Image _slashA, _slashB;
-        private Text _title, _kills, _time, _coins;
+        private Text _sealLine, _title, _kills, _time, _coins;
         private float _age;
         private int _readyFrame;
         private CanvasGroup _group;
@@ -45,8 +45,10 @@ namespace CrucibleOfEchoes
             _hubMenu = SlashMenu.Create(rt, new Vector2(118f, -110f), 88f, 50, ("继续", Resume), ("图鉴", Codex), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("回到标题", ToTitle));
 
             _run = CrucibleUIBuilder.CreateRect("Run", rt, Mid, Mid, Mid, new Vector2(330f, -20f), new Vector2(1080f, 800f));
-            _route = CrucibleUIBuilder.CreateRect("Route", _run, Mid, Mid, Mid, new Vector2(0f, 190f), new Vector2(1080f, 200f));
-            _loot = CrucibleUIBuilder.CreateRect("Loot", _run, Mid, Mid, Mid, new Vector2(0f, -50f), new Vector2(1080f, 200f));
+            _route = CrucibleUIBuilder.CreateRect("Route", _run, Mid, Mid, Mid, new Vector2(0f, 262f), new Vector2(1080f, 200f));
+            _loot = CrucibleUIBuilder.CreateRect("Loot", _run, Mid, Mid, Mid, new Vector2(0f, 46f), new Vector2(1080f, 200f));
+            _seals = CrucibleUIBuilder.CreateRect("Seals", _run, Mid, Mid, Mid, new Vector2(0f, -152f), new Vector2(1080f, 140f));
+            _sealLine = CrucibleUIBuilder.CreateText("SealLine", _run, "", 28, new Color(0.88f, 0.84f, 0.80f), TextAnchor.MiddleCenter, FontStyle.Normal, Mid, Mid, Mid, new Vector2(0f, -238f), new Vector2(1080f, 40f));
             _kills = Stat(-300f, Resources.Load<Sprite>("UI/st_kill"));
             _time = Stat(0f, Resources.Load<Sprite>("UI/st_time"));
             _coins = Stat(300f, PixelArtFactory.GetHudIconSprite("coin"));
@@ -60,7 +62,7 @@ namespace CrucibleOfEchoes
 
         private Text Stat(float x, Sprite icon)
         {
-            RectTransform g = CrucibleUIBuilder.CreateRect("Stat", _run, Mid, Mid, Mid, new Vector2(x, -236f), new Vector2(260f, 72f));
+            RectTransform g = CrucibleUIBuilder.CreateRect("Stat", _run, Mid, Mid, Mid, new Vector2(x, -308f), new Vector2(260f, 72f));
             RunSummary.Icon(g, icon, new Vector2(-72f, 0f), new Vector2(66f, 66f));
             return CrucibleUIBuilder.CreateText("Num", g, "", 44, new Color(0.98f, 0.94f, 0.86f), TextAnchor.MiddleLeft, FontStyle.Bold, Mid, Mid, Mid, new Vector2(60f, 0f), new Vector2(180f, 60f));
         }
@@ -90,8 +92,10 @@ namespace CrucibleOfEchoes
             {
                 RunSummary.Clear(_route);
                 RunSummary.Clear(_loot);
+                RunSummary.Clear(_seals);
                 RunSummary.ShowAll(RunSummary.Route(_route, gm, false));
                 RunSummary.ShowAll(RunSummary.Loot(_loot, p));
+                RunSummary.ShowAll(RunSummary.Seals(_seals, 0f, 124f));
                 int sec = Mathf.FloorToInt(gm.RunElapsedSeconds);
                 _kills.text = gm.RunKills.ToString();
                 _time.text = $"{sec / 60}:{sec % 60:00}";
@@ -147,6 +151,11 @@ namespace CrucibleOfEchoes
             _title.color = new Color(0.98f, 0.94f, 0.86f, e);
             _run.anchoredPosition = new Vector2(330f + 90f * (1f - e), -20f);
             _poster.anchoredPosition = new Vector2(470f + 160f * (1f - e), 0f);
+            // 鼠标指着哪枚炉印，就写出它的效果
+            string tip = "";
+            for (int i = 0; _run.gameObject.activeSelf && i < _seals.childCount && i < Marks.Owned.Count; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_seals.GetChild(i), Input.mousePosition, null)) tip = Marks.Owned[i].NameCn + "：" + Marks.Owned[i].Text;
+            if (_sealLine.text != tip) _sealLine.text = tip;
             if (_poster.gameObject.activeSelf) _living.Look = GameHUD.PointerLook();
             if (!SettingsPanel.IsOpen && _menu.Active && Time.frameCount > _readyFrame && SlashMenu.ClosedFrame != Time.frameCount && Keys.Down(KeyCode.Escape)) Close();
         }

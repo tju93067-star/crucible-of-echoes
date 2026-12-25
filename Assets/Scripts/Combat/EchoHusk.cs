@@ -19,6 +19,7 @@ namespace CrucibleOfEchoes
         public int AbsorbedBullets;
         public int BonusShards;
         public bool TauntsEnemies;
+        public bool Left;   // 主角已经离开过，再回来才算“踏影”
         public WeaponFamily CurrentAffinity = WeaponFamily.AstralLoom;
         public PayloadEffect CurrentPayload = PayloadEffect.EchoRefract;
 
@@ -81,19 +82,24 @@ namespace CrucibleOfEchoes
                 _motes[i].localRotation = Quaternion.Euler(0f, 0f, -_age * 160f);
             }
 
+            Marks.EchoTick(this, Time.deltaTime);
             RemainingLife -= Time.deltaTime;
             if (RemainingLife <= 0f)
             {
                 if (AbsorbedBullets > 0)
                     Detonate(false);
                 else
+                {
+                    Marks.EchoGone(transform.position);
                     Destroy(gameObject);
+                }
             }
         }
 
         public void AbsorbEnemyBullet()
         {
             AbsorbedBullets++;
+            Marks.Swallowed();
             _pop = 1f;
             var mote = new GameObject("Mote").AddComponent<SpriteRenderer>();
             mote.transform.SetParent(transform, false);
@@ -149,6 +155,7 @@ namespace CrucibleOfEchoes
                 }
             }
 
+            Marks.EchoGone(transform.position);
             Destroy(gameObject);
         }
     }

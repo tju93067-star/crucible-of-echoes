@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,9 +24,11 @@ namespace CrucibleOfEchoes
 
         private CanvasGroup _all, _titleGroup, _buttons;
         private Image _slashA, _slashB, _titleSlash, _posterFrame, _film, _glow;
-        private RectTransform _poster, _titleRt, _route, _loot, _stats;
+        private RectTransform _poster, _titleRt, _route, _loot, _seals, _stats;
         private LivingPortrait _living;
         private Text _title, _line;
+        private RectTransform _killer;
+        private Image _killerFace, _claw;
         private bool _skip;
 
         public static GameObject Create(Transform canvas)
@@ -60,6 +63,17 @@ namespace CrucibleOfEchoes
             _film = film.gameObject.AddComponent<Image>();
             _film.raycastTarget = false;
 
+            // 是谁干的：墨溅里露出它的脸，三道爪痕划过去
+            _killer = CrucibleUIBuilder.CreateRect("Killer", _poster, Mid, Mid, Mid, new Vector2(214f, -286f), new Vector2(270f, 270f));
+            _killer.gameObject.AddComponent<Canvas>(); // 和立绘、蒙层一样是独立画布，才盖得住它们
+            CrucibleUIBuilder.CreateSpriteIcon("Back", _killer, Resources.Load<Sprite>("UI/killer_back"), Mid, Mid, Mid, Vector2.zero, new Vector2(270f, 270f), false);
+            _killerFace = CrucibleUIBuilder.CreateSpriteIcon("Face", _killer, null, Mid, Mid, Mid, Vector2.zero, new Vector2(156f, 156f));
+            _claw = CrucibleUIBuilder.CreateSpriteIcon("Claw", _killer, Resources.Load<Sprite>("UI/killer_claw"), Mid, Mid, Mid, Vector2.zero, new Vector2(270f, 270f), false);
+            _claw.type = Image.Type.Filled;
+            _claw.fillMethod = Image.FillMethod.Vertical;
+            _claw.fillOrigin = (int)Image.OriginVertical.Top;
+            _killer.gameObject.SetActive(false);
+
             _titleRt = CrucibleUIBuilder.CreateRect("Title", rt, Mid, Mid, Mid, new Vector2(Cx, 372f), new Vector2(1060f, 230f));
             _titleGroup = _titleRt.gameObject.AddComponent<CanvasGroup>();
             _titleSlash = CrucibleUIBuilder.CreateSpriteIcon("Color", _titleRt, slash, Mid, Mid, Mid, new Vector2(14f, -14f), new Vector2(1060f, 214f), false);
@@ -69,10 +83,11 @@ namespace CrucibleOfEchoes
             _title.font = CrucibleUIBuilder.GetTitleFont();
             _title.lineSpacing = 1f;
 
-            _line = CrucibleUIBuilder.CreateText("Line", rt, "", 34, Cream, TextAnchor.MiddleCenter, FontStyle.Bold, Mid, Mid, Mid, new Vector2(Cx, 218f), new Vector2(1080f, 48f));
-            _route = CrucibleUIBuilder.CreateRect("Route", rt, Mid, Mid, Mid, new Vector2(Cx, 84f), new Vector2(1080f, 200f));
-            _loot = CrucibleUIBuilder.CreateRect("Loot", rt, Mid, Mid, Mid, new Vector2(Cx, -136f), new Vector2(1080f, 190f));
-            _stats = CrucibleUIBuilder.CreateRect("Stats", rt, Mid, Mid, Mid, new Vector2(Cx, -304f), new Vector2(1080f, 80f));
+            _line = CrucibleUIBuilder.CreateText("Line", rt, "", 34, Cream, TextAnchor.MiddleCenter, FontStyle.Bold, Mid, Mid, Mid, new Vector2(Cx, 236f), new Vector2(1080f, 48f));
+            _route = CrucibleUIBuilder.CreateRect("Route", rt, Mid, Mid, Mid, new Vector2(Cx, 102f), new Vector2(1080f, 200f));
+            _loot = CrucibleUIBuilder.CreateRect("Loot", rt, Mid, Mid, Mid, new Vector2(Cx, -84f), new Vector2(1080f, 190f));
+            _seals = CrucibleUIBuilder.CreateRect("Seals", rt, Mid, Mid, Mid, new Vector2(Cx, -228f), new Vector2(1080f, 110f));
+            _stats = CrucibleUIBuilder.CreateRect("Stats", rt, Mid, Mid, Mid, new Vector2(Cx, -332f), new Vector2(1080f, 80f));
 
             RectTransform b = CrucibleUIBuilder.CreateRect("Buttons", rt, Mid, Mid, Mid, new Vector2(Cx, -426f), new Vector2(1080f, 80f));
             _buttons = b.gameObject.AddComponent<CanvasGroup>();
@@ -120,7 +135,8 @@ namespace CrucibleOfEchoes
             _buttons.alpha = 0f;
             _buttons.interactable = false;
             _line.text = "";
-            RunSummary.Clear(_route); RunSummary.Clear(_loot); RunSummary.Clear(_stats);
+            _killer.gameObject.SetActive(false);
+            RunSummary.Clear(_route); RunSummary.Clear(_loot); RunSummary.Clear(_seals); RunSummary.Clear(_stats);
 
             PlayerController p = PlayerController.Instance;
             HeroKit kit = HeroRoster.Find(p != null && p.ClassDef != null ? p.ClassDef.Id : 0) ?? HeroRoster.Kits[0];
@@ -160,9 +176,22 @@ namespace CrucibleOfEchoes
             _line.text = line.Length > 0 ? "「" + line + "」" : "";
             _living.Talking = false;
 
+            Sprite face = win ? null : RunMemory.HurtBoss >= 0 ? BossRig.Face(RunMemory.HurtBoss) : RunMemory.HurtMob >= 0 ? MobRig.Icon(MonsterAndBossCatalog.AllMonsters.FirstOrDefault(m => m.Id == RunMemory.HurtMob)) : null;
+            if (face != null)
+            {
+                _killerFace.sprite = face;
+                _claw.enabled = false;
+                yield return Pop(_killer, 0.22f, "echo_pulse", 0.7f);
+                _claw.enabled = true;
+                if (!_skip) ProceduralAudioManager.Instance?.PlaySfx("hit_enemy", 0.6f, 0.6f);
+                yield return Tween(0.16f, x => { _claw.fillAmount = x; _claw.color = Color.white; });
+            }
+
             yield return PopAll(RunSummary.Route(_route, gm, !win));
             if (p != null) yield return PopAll(RunSummary.Loot(_loot, p));
+            yield return PopAll(RunSummary.Seals(_seals, 0f, 104f));
             yield return Stats(gm);
+            if (win) yield return NewInks(kit.ClassId);
 
             _buttons.interactable = true;
             yield return Tween(0.2f, x => _buttons.alpha = x);
@@ -171,6 +200,37 @@ namespace CrucibleOfEchoes
         private IEnumerator PopAll(List<RunSummary.Step> steps)
         {
             foreach (RunSummary.Step st in steps) yield return Pop(st.Rt, st.Seconds, st.Sfx, st.Pitch);
+        }
+
+        /// <summary>凯旋解锁了新墨色：墨滴落在海报下角，立绘当场换上重印一遍。</summary>
+        private IEnumerator NewInks(int hero)
+        {
+            foreach (int k in RunMemory.NewInks)
+            {
+                RectTransform g = CrucibleUIBuilder.CreateRect("NewInk", _poster, Mid, Mid, Mid, new Vector2(0f, -352f), new Vector2(420f, 116f));
+                g.gameObject.AddComponent<Canvas>();
+                CrucibleUIBuilder.StretchRect("Plate", g).gameObject.AddComponent<Image>().color = new Color(0.04f, 0.03f, 0.06f, 0.86f);
+                RunSummary.Icon(g, Inks.Drop(hero, k), new Vector2(-138f, 0f), new Vector2(98f, 98f));
+                Text a = CrucibleUIBuilder.CreateText("New", g, "新墨色", 20, new Color(0.80f, 0.76f, 0.86f), TextAnchor.MiddleLeft, FontStyle.Normal, Mid, Mid, Mid, new Vector2(60f, 28f), new Vector2(260f, 30f));
+                Text b = CrucibleUIBuilder.CreateText("Name", g, Inks.Get(hero, k).NameCn, 44, Cream, TextAnchor.MiddleLeft, FontStyle.Bold, Mid, Mid, Mid, new Vector2(60f, -14f), new Vector2(260f, 60f));
+                b.font = CrucibleUIBuilder.GetTitleFont();
+                _inkCards.Add(g.gameObject);
+                HeroArt.TryHero = hero;
+                HeroArt.TryInk = k;
+                _living.Show($"hero_{hero}");
+                yield return Pop(g, 0.24f, "echo_pulse", 1.3f);
+                for (float t = 0f; t < 1.6f && !_skip; t += GameFeel.RealDt) yield return null;
+                if (k != RunMemory.NewInks[RunMemory.NewInks.Count - 1]) g.gameObject.SetActive(false);
+            }
+            HeroArt.TryHero = -1;
+        }
+
+        private readonly List<GameObject> _inkCards = new List<GameObject>();
+        private void OnDisable()
+        {
+            HeroArt.TryHero = -1;
+            foreach (GameObject g in _inkCards) if (g != null) Destroy(g);
+            _inkCards.Clear();
         }
 
         private IEnumerator Stats(GameManager gm)
@@ -182,10 +242,11 @@ namespace CrucibleOfEchoes
                 (Resources.Load<Sprite>("UI/st_time"), sec, true),
                 (PixelArtFactory.GetHudIconSprite("cinder"), gm.RunCinders, false)
             };
+            int vows = Vows.Degree;
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
-                RectTransform g = RunSummary.Hidden("Stat", _stats, new Vector2((i - 1) * 300f, 0f), new Vector2(260f, 72f));
+                RectTransform g = RunSummary.Hidden("Stat", _stats, new Vector2(vows > 0 ? (i - 1.5f) * 252f + 34f : (i - 1) * 300f, 0f), new Vector2(260f, 72f));
                 RunSummary.Icon(g, it.Icon, new Vector2(-72f, 0f), new Vector2(66f, 66f));
                 Text t = CrucibleUIBuilder.CreateText("Num", g, "", 44, Cream, TextAnchor.MiddleLeft, FontStyle.Bold, Mid, Mid, Mid, new Vector2(60f, 0f), new Vector2(180f, 60f));
                 string Show(int v) => it.Time ? $"{v / 60}:{v % 60:00}" : (i == 2 ? "+" + v : v.ToString());
@@ -194,6 +255,18 @@ namespace CrucibleOfEchoes
                 yield return Tween(0.26f, x => t.text = Show(Mathf.RoundToInt(it.Value * Out(x))));
                 ProceduralAudioManager.Instance?.PlaySfx("pickup", 0.5f, 1.5f);
             }
+            if (vows <= 0) yield break;
+            // 背着誓约：几枚印叠着盖上来，后面是总度数
+            RectTransform v = RunSummary.Hidden("Vows", _stats, new Vector2(1.5f * 252f + 34f, 0f), new Vector2(260f, 72f));
+            int n = 0;
+            foreach (Vows.Def d in Vows.Carried)
+            {
+                if (n >= 5) break;
+                RunSummary.Icon(v, Vows.Seal(d.Id, true), new Vector2(-96f + n * 24f, n % 2 == 0 ? 4f : -4f), new Vector2(66f, 66f));
+                n++;
+            }
+            CrucibleUIBuilder.CreateText("Num", v, vows + "度", 40, new Color(1f, 0.56f, 0.30f), TextAnchor.MiddleLeft, FontStyle.Bold, Mid, Mid, Mid, new Vector2(-50f + n * 24f + 60f, 0f), new Vector2(160f, 60f));
+            yield return Pop(v, 0.2f, "crit_hit", 0.62f);
         }
     }
 }

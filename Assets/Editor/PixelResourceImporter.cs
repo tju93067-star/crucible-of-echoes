@@ -6,7 +6,7 @@ using UnityEngine;
 public class PixelResourceImporter : AssetPostprocessor
 {
     /// <summary>改了导入规则就加一，Unity 会自动重新导入旧图。</summary>
-    public override uint GetVersion() => 4;
+    public override uint GetVersion() => 5;
 
     private void OnPreprocessTexture()
     {
@@ -16,16 +16,17 @@ public class PixelResourceImporter : AssetPostprocessor
         bool rig = assetPath.Contains("/Resources/Rigs/");
         bool living = assetPath.Contains("/Resources/Portraits/");
         bool abyss = assetPath.Contains("/Resources/Abyss/"); // 房间底下的远景：四方连续，缩小时不闪
-        if (!hero && !ui && !weapon && !rig && !living && !abyss) return;
+        bool mark = assetPath.Contains("/Resources/Marks/"); // 炉印卡面
+        if (!hero && !ui && !weapon && !rig && !living && !abyss && !mark) return;
 
         var ti = (TextureImporter)assetImporter;
-        if (rig || living || abyss)
+        if (rig || living || abyss || mark)
         {
             // 部件图集：每个像素已放大四倍，用双线性采样，转动时边缘不闪；动态立绘带多级纹理
             ti.textureType = TextureImporterType.Default;
-            ti.alphaIsTransparency = !abyss;
-            ti.filterMode = living || abyss ? FilterMode.Trilinear : FilterMode.Bilinear;
-            ti.mipmapEnabled = living || abyss;
+            ti.alphaIsTransparency = !abyss && !mark;
+            ti.filterMode = living || abyss || mark ? FilterMode.Trilinear : FilterMode.Bilinear;
+            ti.mipmapEnabled = living || abyss || mark;
             ti.textureCompression = TextureImporterCompression.CompressedHQ; // BC7：像素图几乎看不出差别，显存只要四分之一
             ti.maxTextureSize = 4096;
             ti.npotScale = TextureImporterNPOTScale.None;

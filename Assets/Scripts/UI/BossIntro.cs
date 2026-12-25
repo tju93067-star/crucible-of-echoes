@@ -129,6 +129,7 @@ namespace CrucibleOfEchoes
 
                 string line = st?.Intro;
                 if (i == bosses.Length - 1 && st != null && st.ToHero.TryGetValue(hero, out var pair)) { line = pair.boss; reply = pair.hero; }
+                if (RunMemory.Greet(b.Definition.Id, hero, out string known, out string back)) { line = known; if (i == bosses.Length - 1) reply = back; }
                 Talker = b;
                 Talk(b.Definition.NameCn, line);
                 yield return Hold();

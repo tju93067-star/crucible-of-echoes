@@ -67,7 +67,6 @@ namespace CrucibleOfEchoes
         // 下一局出征临时圣所祝福与誓约状态
         public bool PreorderedWanbaoSupply;
         public bool VeteranArmorBlessing;
-        public bool CrimsonChallengePact;
         public ChamberId SelectedElevatorChamber = ChamberId.InkScriptorium;
 
         private Transform _hubRoot;
@@ -366,9 +365,9 @@ namespace CrucibleOfEchoes
 
             CreateHubActor("NPC_Priestess", new Vector2(12.8f, -9.6f),
                 PixelArtFactory.GetHubNpcSprite("priestess", 0),
-                "绯誓神官·夜阑  [E] 缔结高难双倍星烬誓约",
+                "绯誓神官·夜阑  [E] 立誓：更难，也带回更多星烬",
                 new Color(1f, 0.48f, 0.76f),
-                !CrimsonChallengePact,
+                Vows.SwornDegree == 0,
                 OpenPriestessDialogue,
                 "priestess");
 
@@ -859,22 +858,18 @@ namespace CrucibleOfEchoes
         private void OpenPriestessDialogue()
         {
             Sprite portrait = PixelArtFactory.GetHubNpcSprite("priestess", 0);
-            string msg = CrimsonChallengePact
-                ? "「【修罗绯誓】已在你眉心燃起紫焰……此番踏下北面阶梯，你将背负 3 点初始熵咒面对更多黯蚀精英，但凯旋或讨伐首领所获的永恒星烬将翻倍！」"
-                : "「凡人畏惧熵咒，强者却以诅咒喂养器灵。若敢向我立下【修罗绯誓】，下一局开局即背负 3 点熵值诅咒，但所有首领掉落的【永恒星烬翻倍】……你敢接下这杯苦酒吗？」";
+            int degree = Vows.SwornDegree;
+            string msg = degree > 0
+                ? $"「你身上有{degree}度的誓。烫吗？烫就对了，它们醒着。\n想加，想揭，都由你。一踏上台阶，就改不了了。」"
+                : "「这里有十二枚印。每盖一枚，路就难一分，带回来的星烬也多一分。\n没人逼你。盖哪枚，盖几枚，你自己说了算。」";
 
             var choices = new List<DialogueChoiceOption>
             {
                 new DialogueChoiceOption
                 {
-                    Label = CrimsonChallengePact ? "解除【修罗绯誓】 (恢复常规难度)" : "✦ 立下【修罗绯誓】 (+3初始熵咒 · 首领星烬翻倍！)",
-                    ButtonTint = CrimsonChallengePact ? CrucibleUIBuilder.SlateTrim : CrucibleUIBuilder.EmberFill,
-                    OnSelect = () =>
-                    {
-                        CrimsonChallengePact = !CrimsonChallengePact;
-                        ProceduralAudioManager.Instance?.PlaySfx("echo_pulse", 0.8f);
-                        OpenPriestessDialogue();
-                    }
+                    Label = degree > 0 ? $"看看身上的誓约（{degree} 度）" : "立誓",
+                    ButtonTint = CrucibleUIBuilder.EmberFill,
+                    OnSelect = () => { GameHUD.Instance.CloseDialogue(); VowPage.Instance.Open(); }
                 },
                 StoryChoice("npc_priestess", "绯誓神官 · 夜阑", "熵裂祭礼司祭", OpenPriestessDialogue),
                 new DialogueChoiceOption
@@ -1043,7 +1038,7 @@ namespace CrucibleOfEchoes
             a.Rig.LookTarget = player.transform;
             a.Rig.Talking = a.Bubble.Typing;
             bool speaking = a.Bubble.Showing;
-            if (Time.time >= a.NextStoryCheck) { a.NextStoryCheck = Time.time + 0.5f; a.Unread = HasNewChapter(a.StoryKey); }
+            if (Time.time >= a.NextStoryCheck) { a.NextStoryCheck = Time.time + 0.5f; a.Unread = HasNewChapter(a.StoryKey) || RunMemory.Remark(a.StoryKey, false) != null; }
             bool unread = a.Unread;
             if (unread != a.HasUnreadStory || a.QuestMarkerSr.enabled == speaking)
             {
@@ -1074,6 +1069,31 @@ namespace CrucibleOfEchoes
             foreach (HubInteractiveActor o in _actors) if (o.Bubble != null && o.Bubble.Showing) _talkingCount++;
             if (_talkingCount >= 2) return;
             a.Bubble.Say(s.Barks[a.BarkStep++ % s.Barks.Length]);
+        }
+
+        private static readonly Dictionary<string, (string Name, string Title)> People = new Dictionary<string, (string, string)>
+        {
+            ["npc_blacksmith"] = ("神匠婆婆 · 赤锤", "前代母炉首席铸造师"), ["npc_chronicler"] = ("盲眼史官 · 司马烬", "裂界纪年守卷人"), ["npc_merchant"] = ("墨商 · 万宝掌柜", "万宝行商会首"),
+            ["npc_priestess"] = ("绯誓神官 · 夜阑", "熵裂祭礼司祭"), ["npc_veteran"] = ("迷途老兵 · 铁叔", "初代拾烬远征队长"), ["npc_tinker"] = ("守梯工匠 · 鲁机", "深渊升降井总工程师")
+        };
+
+        /// <summary>从深渊回来后头一次搭话，先说一句上一趟的事，再谈别的。</summary>
+        private static bool Recall(string key, Action then)
+        {
+            string line = RunMemory.Remark(key, true);
+            if (line == null) return false;
+            (string name, string title) who;
+            if (!People.TryGetValue(key, out who))
+            {
+                HeroKit kit = HeroRoster.Find(int.Parse(key.Substring(5)));
+                who = (CharacterStories.Find(key)?.Name ?? "", kit != null ? kit.Role : "");
+            }
+            GameHUD.Instance.OpenRpgDialogue(who.name, who.title, null, $"「{line}」", new List<DialogueChoiceOption>
+            {
+                new DialogueChoiceOption { Label = "说说别的", ButtonTint = CrucibleUIBuilder.EmeraldFill, OnSelect = () => { GameHUD.Instance.CloseDialogue(); then?.Invoke(); } },
+                new DialogueChoiceOption { Label = "回头再聊", ButtonTint = CrucibleUIBuilder.SlateTrim, OnSelect = () => GameHUD.Instance.CloseDialogue() }
+            }, key);
+            return true;
         }
 
         // ---------------------------------------------------------------- 每个人的三章故事
@@ -1134,6 +1154,8 @@ namespace CrucibleOfEchoes
             actor.Rig.FaceInstant(actor.Pos.x > 0f ? -1 : 1);
             actor.Sr.enabled = false;
             actor.StoryKey = key;
+            Action talk = actor.OnInteract;
+            actor.OnInteract = () => { if (!Recall(key, talk)) talk?.Invoke(); };
             actor.MarkerY = actor.Rig.Top - 0.5f + 0.34f;
             actor.Bubble = SpeechBubble.Create(actor.Go.transform, actor.Rig.Top - 0.5f + 0.06f);
             actor.NextBark = Random.Range(1.5f, 9f);

@@ -4,7 +4,7 @@ namespace CrucibleOfEchoes
 {
     /// <summary>
     /// 难度分三档，随时能在设置里换。
-    /// 轻松就是 1.0 版的数值；标准把主角的伤害降到三分之一；噩梦在标准之上，敌人更快、更多。
+    /// 轻松就是 1.0 版的数值；标准把主角的伤害降到三分之一；噩梦在标准之上，敌人更快、更多、更耐打。
     /// </summary>
     public static class Difficulty
     {
@@ -34,19 +34,19 @@ namespace CrucibleOfEchoes
         public static void Try(int level) => _level = level;
 
         /// <summary>主角造成的伤害。</summary>
-        public static float Damage => Level == Easy ? 1f : 1f / 3f;
+        public static float Damage => Level == Easy ? 1f : Level == Normal ? 1f / 3f : 0.27f;
 
         /// <summary>仗打得更久，备弹跟着多带一些，但仍然要省着用。</summary>
-        public static float Ammo => Level == Easy ? 1f : 1.7f;
+        public static float Ammo => Level == Easy ? 1f : Level == Normal ? 1.7f : 1.9f;
 
         /// <summary>清房掉红心的机会。</summary>
-        public static float Hearts => Level == Easy ? 1f : Level == Normal ? 0.85f : 0.55f;
+        public static float Hearts => Level == Easy ? 1f : Level == Normal ? 0.85f : 0.45f;
 
         /// <summary>敌人出招和子弹的快慢。</summary>
-        public static float FoeSpeed => Level == Hard ? 1.16f : 1f;
+        public static float FoeSpeed => Level == Hard ? 1.2f : 1f;
 
         /// <summary>每波多来几只。</summary>
-        public static int ExtraFoes => Level == Hard ? 1 : 0;
+        public static int ExtraFoes => Level == Hard ? 2 : 0;
 
         /// <summary>带回圣所的星烬。</summary>
         public static float Reward => Level == Easy ? 1f : Level == Normal ? 1.25f : 1.75f;

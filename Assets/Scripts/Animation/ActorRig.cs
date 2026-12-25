@@ -167,10 +167,13 @@ namespace CrucibleOfEchoes
 
         private static PartArt[] LoadArt(string key)
         {
-            if (ArtCache.TryGetValue(key, out PartArt[] a) && a.Length > 0 && a[0].Fill != null) return a;
+            int hero = Inks.HeroOf(key), ink = Inks.Worn(hero);
+            string slot = ink > 0 ? key + "#" + ink : key;
+            if (ArtCache.TryGetValue(slot, out PartArt[] a) && a.Length > 0 && a[0].Fill != null) return a;
             var tex = Resources.Load<Texture2D>("Rigs/rig_" + key);
             var json = Resources.Load<TextAsset>("Rigs/rig_" + key);
             if (tex == null || json == null) return null;
+            tex = Inks.Print(tex, hero, ink);
             RigData data = JsonUtility.FromJson<RigData>(json.text);
             a = new PartArt[data.parts.Length];
             for (int i = 0; i < a.Length; i++)
@@ -179,7 +182,7 @@ namespace CrucibleOfEchoes
                 Sprite Cut(RectI r) => Sprite.Create(tex, new Rect(r.x, r.y, r.w, r.h), new Vector2(d.px, d.py), data.ppu, 0, SpriteMeshType.FullRect);
                 a[i] = new PartArt { D = d, Fill = Cut(d.fill), Line = Cut(d.line) };
             }
-            ArtCache[key] = a;
+            ArtCache[slot] = a;
             return a;
         }
 

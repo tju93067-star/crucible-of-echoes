@@ -117,7 +117,15 @@ namespace CrucibleOfEchoes
         private PayloadEffect _relicBonusPayload;
 
         public WeaponRuntimeInstance CurrentWeapon => Arsenal.Count > 0 ? Arsenal[Mathf.Clamp(ActiveWeaponIndex, 0, Arsenal.Count - 1)] : null;
-        public WeaponRuntimeInstance SecondaryWeapon => Arsenal.Count > 1 ? Arsenal[(ActiveWeaponIndex + 1) % Arsenal.Count] : null;
+        /// <summary>背包里的搭档优先；没有就是下一把。</summary>
+        public WeaponRuntimeInstance SecondaryWeapon => Partner() ?? (Arsenal.Count > 1 ? Arsenal[(ActiveWeaponIndex + 1) % Arsenal.Count] : null);
+
+        private WeaponRuntimeInstance Partner()
+        {
+            int mate = CurrentWeapon != null ? GunPairs.Mate(CurrentWeapon.Def.Id) : 0;
+            if (mate > 0) foreach (WeaponRuntimeInstance w in Arsenal) if (w.Def.Id == mate) return w;
+            return null;
+        }
 
         private void Awake()
         {
@@ -233,6 +241,8 @@ namespace CrucibleOfEchoes
             if (IsFalling) { TickFall(dt); return; }
             HandleMovementAndDash(dt);
             if (IsFalling) return;
+            Marks.Tick(this, dt);
+            GunPairs.Tick(dt);
             HandleAimAndWeapons(dt);
             HandleActionHotkeys();
             UpdateFamiliars(dt);
@@ -278,6 +288,7 @@ namespace CrucibleOfEchoes
                     IsDashing = false;
                     Rig.EndRoll();
                     if (Room != null && Room.HoleAt(Foot(transform.position)) && !Catch()) { StartFall(); return; }
+                    Marks.Landed(this, EchoSeconds, _relicEchoShards + BonusEchoShards, CurrentWeapon?.Def);
                     // 落地后带着惯性滑进跑步，不会顿住
                     _moveVel = _dashDirection * runSpeed;
                     Vector2 foot = transform.position + Vector3.down * 0.46f;
@@ -376,12 +387,15 @@ namespace CrucibleOfEchoes
             return 1.18f * p - 0.18f * p * p * p; // 末速约等于跑速，落地无缝接上
         }
 
+        /// <summary>残影能留多久。</summary>
+        private float EchoSeconds => (1.7f + _relicEchoDur + BonusEchoDuration) * (ClassDef.Id == 1 ? 1.4f : 1f);
+
         private void StartPhaseDash(Vector2 moveInput)
         {
             IsDashing = true;
             _dashTimer = DashDuration;
             _afterimageTimer = 0f;
-            _dashCooldownTimer = 0.56f * ClassDef.EchoCooldownMult;
+            _dashCooldownTimer = 0.56f * ClassDef.EchoCooldownMult * (Vows.On(Vow.Heavy) ? 1.4f : 1f);
 
             Vector2 aimDir = GetAimDirection();
             _dashDirection = moveInput.sqrMagnitude > 0.04f ? moveInput.normalized : aimDir;
@@ -395,9 +409,8 @@ namespace CrucibleOfEchoes
 
             // 在起跳原点剥离一具【相位残影信标 (Echo Husk)】！
             WeaponDefinition w = CurrentWeapon?.Def;
-            float dur = (1.7f + _relicEchoDur + BonusEchoDuration) * (ClassDef.Id == 1 ? 1.4f : 1f);
             int extra = _relicEchoShards + BonusEchoShards;
-            EchoHusk.Spawn(transform.position, dur, extra,
+            EchoHusk.Spawn(transform.position, EchoSeconds, extra,
                 w != null ? w.Family : WeaponFamily.AstralLoom,
                 w != null ? w.Payload : PayloadEffect.EchoRefract);
         }
@@ -516,6 +529,7 @@ namespace CrucibleOfEchoes
                 wpn.ReserveAmmo -= take;
             }
 
+            Marks.Reloaded(wpn, perfect);
             ProceduralAudioManager.Instance?.PlaySfx("reload_ok", 0.7f, perfect ? 1.25f : 1.0f);
             Rig?.Kick(perfect ? 0.55f : 0.3f, Color.clear);
             Reticle.Reloaded(perfect);
@@ -530,10 +544,15 @@ namespace CrucibleOfEchoes
         private void FireCurrentWeapon(WeaponRuntimeInstance wpn, Vector2 aimDir)
         {
             WeaponDefinition def = wpn.Def;
+            bool spentLast = false;
             if (_infiniteAmmoBuffTimer <= 0f && !Skill.Overdriven)
+            {
+                spentLast = wpn.CurrentMag == 1;
                 wpn.CurrentMag = Mathf.Max(0, wpn.CurrentMag - 1);
+            }
+            Marks.Volley mark = Marks.Fire(this, wpn, spentLast);
 
-            float rateMult = (1f + _relicFireRatePct) * Skill.FireRateMultiplier
+            float rateMult = (1f + _relicFireRatePct) * Skill.FireRateMultiplier * Marks.FireRateMult
                              * (_perfectReloadBuffTimer > 0f ? 1.25f : 1f)
                              * (ProjectileManager.Instance != null && ProjectileManager.Instance.EnemyBulletTimeScale < 0.8f ? 1.5f : 1f);
             if (def.Pattern == FirePattern.GatlingSpinUp)
@@ -546,19 +565,21 @@ namespace CrucibleOfEchoes
 
             float dmg = def.BaseDamage * (1f + wpn.ForgeUpgradeLevel * 0.25f) * GetGlobalDamageMultiplier();
             if (rhythmFinaleBeat) dmg *= 2.15f;
+            dmg *= mark.Damage;
 
-            int pellets = def.ProjectilesPerShot + _relicExtraPellets + (ActiveSynergy != null ? ActiveSynergy.BonusProjectiles : 0);
+            int pellets = def.ProjectilesPerShot + _relicExtraPellets + (ActiveSynergy != null ? ActiveSynergy.BonusProjectiles : 0) + mark.Extra;
             int pierce = def.PierceCount + _relicExtraPierce;
             // 普通子弹打到墙就没了。会弹的只有三种：弹射枪、弹射圣物、乐手踩在拍子上的那一发，最多弹两次
             int bounce = Mathf.Min(2, def.BounceCount + _relicExtraBounce + (ClassDef.Id == 2 && _rhythmShotCounter % 4 == 0 ? 1 : 0));
-            float crit = def.CritChance + _relicCritBonus + (_perfectReloadBuffTimer > 0f && ClassDef.Id == 0 ? 0.28f : 0f);
+            float crit = def.CritChance + _relicCritBonus + (_perfectReloadBuffTimer > 0f && ClassDef.Id == 0 ? 0.28f : 0f) + Marks.CritBonus;
             bool homing = _relicHoming || def.Pattern == FirePattern.HomingSwarm;
             if (Skill.SureCrit) crit = 1f;
             // 双枪共鸣与元素圣物轮流附加，避免共鸣一激活就让圣物的元素失效
             PayloadEffect secPay = ActiveSynergy == null || (_relicBonusPayload != PayloadEffect.None && _rhythmShotCounter % 2 == 0)
                 ? _relicBonusPayload : ActiveSynergy.BonusPayload;
+            if (GunPairs.Active != null && GunPairs.Active.Kind == Finisher.Frostfire) secPay = _rhythmShotCounter % 2 == 0 ? PayloadEffect.IgniteBurn : PayloadEffect.FrostChill;
             if (Skill.Overdriven) secPay = PayloadEffect.IgniteBurn;
-            float sizeMult = _relicProjSize * (rhythmFinaleBeat ? 1.65f : 1f);
+            float sizeMult = _relicProjSize * (rhythmFinaleBeat ? 1.65f : 1f) * mark.Size;
 
             Vector2 muzzle = MuzzlePoint(aimDir);
             float baseAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
@@ -589,8 +610,10 @@ namespace CrucibleOfEchoes
                     from, shotDir, speed, dmg, pay, def.PrimaryColor,
                     pierce, bounce, homing, def.Pattern, def.Knockback, crit,
                     false, helixSign, secPay, sizeMult, style, look, finale);
-                if (shot != null) { shot.Mate = mate; mate = shot; }
+                if (shot != null) { shot.Mate = mate; mate = shot; shot.Boom = mark.Boom && i == pellets / 2; }
             }
+            Marks.EchoFire(this, def, aimDir, dmg * def.ProjectilesPerShot, style);
+            GunPairs.Fired(this, def, muzzle, aimDir, dmg * def.ProjectilesPerShot);
 
             // 后坐：越重的单发越猛，连射武器每发轻一些
             float power = Mathf.Clamp(0.30f + def.BaseDamage * pellets / 34f, 0.42f, 1.35f) * (rhythmFinaleBeat ? 1.5f : 1f);
@@ -778,6 +801,7 @@ namespace CrucibleOfEchoes
         {
             if (Arsenal.Count == 0) return;
             IsReloading = false;
+            Marks.Switched(newIndex != ActiveWeaponIndex);
             ActiveWeaponIndex = Mathf.Clamp(newIndex, 0, Arsenal.Count - 1);
             RecalculateStatsAndSynergy();
         }
@@ -799,9 +823,13 @@ namespace CrucibleOfEchoes
                 }
             }
 
-            Arsenal.Add(new WeaponRuntimeInstance(def));
+            // 搭档来了就挨着放，按一下换枪就能轮着用
+            int beside = Arsenal.FindIndex(w => w.Def.Id == GunPairs.Mate(def.Id));
+            int slot = beside >= 0 ? beside + 1 : Arsenal.Count;
+            Arsenal.Insert(slot, new WeaponRuntimeInstance(def));
             ProceduralAudioManager.Warm(def);
-            ActiveWeaponIndex = Arsenal.Count - 1;
+            ActiveWeaponIndex = slot;
+            if (beside >= 0 && !silent) PairClash.Show(Arsenal[beside].Def, def);
             if (def.CurseBonus > 0 && GameManager.Instance != null)
                 GameManager.Instance.EntropyCurse += def.CurseBonus;
 
@@ -943,6 +971,7 @@ namespace CrucibleOfEchoes
 
             SynergyDefinition prevSyn = ActiveSynergy;
             ActiveSynergy = WeaponCatalog.CheckSynergy(CurrentWeapon?.Def, SecondaryWeapon?.Def);
+            GunPairs.Use(ActiveSynergy?.Pair);
             if (ActiveSynergy != null && (prevSyn == null || prevSyn.Id != ActiveSynergy.Id))
             {
                 GameHUD.Instance?.ShowBanner($"{ActiveSynergy.NameCn} 已激活！", new Color(1f, 0.88f, 0.3f));
@@ -963,7 +992,7 @@ namespace CrucibleOfEchoes
                 mult *= 1.30f;
             if (_infiniteAmmoBuffTimer > 0f) mult *= 1.45f;
 
-            return mult;
+            return Balance.Soften(mult * Marks.DamageMult(this) * GunPairs.DamageMult);
         }
 
         public int GetCoolness() => _relicCoolness;
@@ -973,7 +1002,7 @@ namespace CrucibleOfEchoes
             AddCinderCharge(dmg * 0.12f);
             if (ActiveRelic != null)
             {
-                float coolFactor = 1f + _relicCoolness * 0.05f;
+                float coolFactor = (1f + _relicCoolness * 0.05f) * (Vows.On(Vow.Slow) ? 0.5f : 1f);
                 ActiveRelicCharge = Mathf.Min(ActiveRelic.ActiveChargeNeeded, ActiveRelicCharge + dmg * coolFactor);
             }
         }
@@ -1048,6 +1077,7 @@ namespace CrucibleOfEchoes
         public void AddMaxHeartContainer(int halfHearts, bool healToo)
         {
             MaxHalfHearts += halfHearts;
+            CurrentHalfHearts = Mathf.Min(CurrentHalfHearts, MaxHalfHearts);
             if (healToo) CurrentHalfHearts = Mathf.Min(MaxHalfHearts, CurrentHalfHearts + halfHearts);
         }
 

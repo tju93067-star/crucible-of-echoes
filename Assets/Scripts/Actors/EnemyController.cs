@@ -29,6 +29,10 @@ namespace CrucibleOfEchoes
         private MobCue _cue;
         private Vector2 _blinkTo;
         private float _blinkTimer; // 刺客：落点亮起到现身的间隔
+        private EnemyController _caller; // 召唤者；它倒下，叫来的跟着散架
+        private float _orphan;
+        private int _calls;
+        private readonly List<EnemyController> _kids = new List<EnemyController>();
         private Vector2 _knock;     // 击退速度，快速衰减
         private float _hitPause;    // 挨打的一瞬间动作停住
         private float _burnTimer;
@@ -67,6 +71,7 @@ namespace CrucibleOfEchoes
             float hpMult = (elite ? 1.85f : 1f) * (miniSplit ? 0.42f : 1f);
             MaxHp = Mathf.Max(8f, def.MaxHp * hpMult * Balance.MobHp(def.Chamber));
             CurrentHp = MaxHp;
+            _shield = MaxHp * Balance.ShieldShare;
 
             float scale = Balance.MobSize * def.Scale * (elite ? 1.25f : 1f) * (miniSplit ? 0.65f : 1f);
             transform.localScale = Vector3.one * scale;
@@ -117,8 +122,10 @@ namespace CrucibleOfEchoes
             if (IsDead || (GameManager.Instance != null && GameManager.Instance.IsPaused)) return;
             if (GameManager.Instance != null && GameManager.Instance.State == GameManager.AppScreenState.RunDefeat) return; // 主角倒下后收手
 
+            RunMemory.Acting(this);
             float dt = Time.deltaTime * (ProjectileManager.Instance != null ? ProjectileManager.Instance.EnemyBulletTimeScale : 1f);
             Unstick(Time.deltaTime);
+            if (!ReferenceEquals(_caller, null) && (_caller == null || _caller.IsDead) && (_orphan += Time.deltaTime) > 0.35f) { Die(Vector2.up); return; }
 
             Color baseTint = IsElite ? new Color(1f, 0.90f, 1f) : Color.white;
             if (_chillTimer > 0f) baseTint = Color.Lerp(baseTint, new Color(0.45f, 0.88f, 1f), 0.55f);
@@ -179,6 +186,7 @@ namespace CrucibleOfEchoes
                 float touchDist = HitRadius + 0.34f;
                 if (((Vector2)PlayerController.Instance.transform.position - (Vector2)transform.position).sqrMagnitude <= touchDist * touchDist)
                 {
+                    RunMemory.Hurt();
                     PlayerController.Instance.TakeDamage(Definition.ContactHalfHeartDamage);
                 }
             }
@@ -473,11 +481,18 @@ namespace CrucibleOfEchoes
                     break;
 
                 case MonsterArchetype.SummonerCantor:
-                    if (OwnerRoom != null && ActiveEnemies.Count < 14)
+                    // 叫来的不会再叫；身边最多跟两个，一共叫五个
+                    if (OwnerRoom != null && !IsMiniSplit && _calls < 5 && ActiveEnemies.Count < 14)
                     {
+                        _kids.RemoveAll(k => k == null || k.IsDead);
                         Vector2 spawnP = myPos + Random.insideUnitCircle.normalized * 1.2f;
-                        if (!OwnerRoom.IsMonsterBlockedAtWorld(spawnP))
-                            Spawn(Definition, spawnP, OwnerRoom, false, true);
+                        if (_kids.Count < 2 && !OwnerRoom.IsMonsterBlockedAtWorld(spawnP))
+                        {
+                            EnemyController kid = Spawn(Definition, spawnP, OwnerRoom, false, true);
+                            kid._caller = this;
+                            _kids.Add(kid);
+                            _calls++;
+                        }
                     }
                     FireFan(myPos, aimDir, 2, 18f, bSpd);
                     break;
@@ -555,9 +570,11 @@ namespace CrucibleOfEchoes
             if (Definition.Archetype == MonsterArchetype.ShieldPhalanx && PlayerController.Instance != null)
             {
                 Vector2 facing = ((Vector2)PlayerController.Instance.transform.position - (Vector2)transform.position).normalized;
-                if (Vector2.Dot(hitDir.normalized, -facing) > 0.35f)
+                if (_shield > 0f && Vector2.Dot(hitDir.normalized, -facing) > 0.35f)
                 {
+                    _shield -= damage * 0.72f;
                     damage *= 0.28f;
+                    if (_shield <= 0f) BreakShield(hitDir);
                     if (VfxManager.Instance != null)
                         VfxManager.Instance.SpawnFloatingText(transform.position, "格挡!", new Color(0.75f, 0.85f, 1f), 0.85f, 0.45f);
                 }
@@ -590,6 +607,7 @@ namespace CrucibleOfEchoes
             }
 
             CurrentHp -= finalDmg;
+            if (Marks.Shatters(_chillTimer > 0f, CurrentHp, MaxHp, IsElite)) { CurrentHp = 0f; ParticleField.Chunks(transform.position, Vector2.up, 12, 180f, 5f, new Color(0.7f, 0.95f, 1f), Color.white, 0.11f, 0.5f, 1.4f, 3.6f); }
             bool lethal = CurrentHp <= 0f;
             HitFeedback(hitDir, finalDmg, isCrit, lethal);
 
@@ -643,6 +661,21 @@ namespace CrucibleOfEchoes
             AtmosphereController.Flash(p, Color.Lerp(Definition.EyeOrCoreColor, Color.white, 0.3f), 3.2f * big, 1.1f, 0.18f);
         }
 
+        private float _shield; // 盾还能挡多少
+
+        /// <summary>盾被打碎：愣一下，之后正面也打得动了。</summary>
+        private void BreakShield(Vector2 dir)
+        {
+            ApplyStun(1.1f);
+            _knock = dir.normalized * 6f;
+            _rig.Hit(1.8f);
+            ParticleField.Chunks((Vector2)transform.position - dir.normalized * 0.4f, -dir, 14, 80f, 5.4f, new Color(0.72f, 0.74f, 0.82f), new Color(0.40f, 0.36f, 0.44f), 0.15f, 0.55f, 1.6f, 3.8f);
+            VfxManager.Instance?.SpawnShockwave(transform.position, 0.2f, 1.7f, new Color(0.85f, 0.9f, 1f), 0.24f, 0.1f);
+            VfxManager.Instance?.SpawnFloatingText(transform.position, "破盾!", new Color(1f, 0.88f, 0.4f), 1.1f);
+            ProceduralAudioManager.Instance?.PlaySfx("crit_hit", 0.7f, 0.6f);
+            GameFeel.HitStop(0.04f);
+        }
+
         private float _nextReactionAt;
 
         /// <summary>元素反应：两种状态在同一目标身上相遇时触发，让双枪、技能与圣物的元素互相配合。</summary>
@@ -653,7 +686,7 @@ namespace CrucibleOfEchoes
             if (pm == null) return;
 
             bool burn = _burnTimer > 0f, chill = _chillTimer > 0f, volt = incoming == PayloadEffect.VoltShock;
-            float power = PlayerController.Instance != null ? PlayerController.Instance.GetGlobalDamageMultiplier() : 1f;
+            float power = (PlayerController.Instance != null ? PlayerController.Instance.GetGlobalDamageMultiplier() : 1f) * Marks.ReactionPower, reach = Marks.ReactionReach;
             Vector2 pos = transform.position;
             string label;
             Color col;
@@ -663,14 +696,14 @@ namespace CrucibleOfEchoes
                 label = "冰火迸裂"; col = new Color(1f, 0.72f, 0.45f);
                 BeginReaction();
                 _burnTimer = _chillTimer = 0f;
-                pm.DamageEnemiesInRadius(pos, 2.0f, 30f * power, PayloadEffect.None);
+                pm.DamageEnemiesInRadius(pos, 2.0f * reach, 30f * power, PayloadEffect.None);
             }
             else if (burn && _sporeInfected)
             {
                 label = "孢燃连爆"; col = new Color(0.72f, 1f, 0.35f);
                 BeginReaction();
                 _burnTimer = 0f; _sporeInfected = false;
-                pm.DamageEnemiesInRadius(pos, 2.6f, 42f * power, PayloadEffect.None);
+                pm.DamageEnemiesInRadius(pos, 2.6f * reach, 42f * power, PayloadEffect.None);
             }
             else if (volt && chill)
             {
@@ -730,6 +763,8 @@ namespace CrucibleOfEchoes
                 ProceduralAudioManager.Instance.PlaySfx(_plunged ? "mob_fall" : "enemy_die", _plunged ? 0.8f : 0.55f);
             if (_plunged) _rig.Drop(lastHitDir);
             else DeathBurst(lastHitDir);
+            Marks.FoeDied(this, _burnTimer > 0f, _plunged);
+            GunPairs.FoeDied(this, _plunged);
 
             // 分裂母体亡语：分裂2只迅捷子体
             if (Definition.Archetype == MonsterArchetype.SplitterMother && !IsMiniSplit && OwnerRoom != null && !_plunged)

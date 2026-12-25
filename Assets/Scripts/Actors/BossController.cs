@@ -137,6 +137,7 @@ namespace CrucibleOfEchoes
             if (GameManager.Instance != null && GameManager.Instance.State == GameManager.AppScreenState.RunDefeat) return; // 主角倒下后收手
             _rig.Talking = _bubble.Typing || BossIntro.Talker == this;
             if (BossIntro.IsOpen) return; // 登场亮相时不出手
+            RunMemory.Acting(this);
 
             float dt = Time.deltaTime * (ProjectileManager.Instance != null ? ProjectileManager.Instance.EnemyBulletTimeScale : 1f);
 
@@ -226,7 +227,10 @@ namespace CrucibleOfEchoes
                     _tetherLine.SetPosition(1, PartnerBoss.transform.position);
 
                     if (!player.IsInvulnerable && DistancePointToSegment(player.transform.position, transform.position, PartnerBoss.transform.position) < 0.36f)
+                    {
+                        RunMemory.Hurt();
                         player.TakeDamage(1);
+                    }
                 }
                 else
                 {
@@ -383,7 +387,7 @@ namespace CrucibleOfEchoes
         public void ApplyHit(float damage, PayloadEffect payload, bool crit)
         {
             if (IsDead) return;
-            damage *= Difficulty.Damage;
+            damage *= Difficulty.Damage * (_chillTimer > 0f ? Marks.ChilledBoss : 1f);
             if (payload == PayloadEffect.IgniteBurn) _burnTimer = 3f;
             if (payload == PayloadEffect.FrostChill) _chillTimer = 2.5f;
 
@@ -435,9 +439,9 @@ namespace CrucibleOfEchoes
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.AddCrucibleShards(Random.Range(18, 30), transform.position);
-                int pactMult = (SanctuaryHubController.Instance != null && SanctuaryHubController.Instance.CrimsonChallengePact) ? 2 : 1;
-                GameManager.Instance.AddSoulCinders(Random.Range(6, 12) * pactMult);
+                GameManager.Instance.AddSoulCinders(Random.Range(6, 12));
                 GameManager.Instance.RunBosses.Add((GameManager.Instance.RunRoute.Count - 1, Definition.Id));
+                if (!GameManager.Instance.TestRun && !GameManager.Instance.SaveData.BossesBeaten.Contains(Definition.Id)) GameManager.Instance.SaveData.BossesBeaten.Add(Definition.Id);
                 if (ActiveCombo != null)
                     GameManager.Instance.RecordBossComboDefeated(ActiveCombo.ComboId);
             }

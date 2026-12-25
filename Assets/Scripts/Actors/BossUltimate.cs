@@ -97,7 +97,10 @@ namespace CrucibleOfEchoes
 
         private static void Strike(bool hit)
         {
-            if (hit && PlayerController.Instance != null) PlayerController.Instance.TakeDamage(1);
+            if (!hit || PlayerController.Instance == null) return;
+            foreach (BossController b in BossController.ActiveBosses) if (b != null && !b.IsDead) { RunMemory.Acting(b); break; }
+            RunMemory.Hurt();
+            PlayerController.Instance.TakeDamage(1);
         }
 
         private static bool InCircle(Vector2 c, float r) => (Hero - c).sqrMagnitude < (r + 0.12f) * (r + 0.12f);

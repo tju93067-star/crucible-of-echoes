@@ -32,7 +32,7 @@ namespace CrucibleOfEchoes
 
         public bool IsDialogueOpen => (_dialogueRoot != null && _dialogueRoot.activeSelf) || HeroSelectScreen.IsOpen || BossIntro.IsOpen || MenuOpen || ChapterCard.IsOpen;
         /// <summary>标题、暂停、设置任意一个开着。</summary>
-        public static bool MenuOpen => TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen;
+        public static bool MenuOpen => TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen;
         public bool IsSceneTransitioning => ChapterCard.IsOpen;
 
         public bool IsPointerOverInteractiveOverlay =>
@@ -327,6 +327,9 @@ namespace CrucibleOfEchoes
             BossIntro.Create(_canvas.transform);
             BuildTextToggle(_canvas.transform);
             UltCutIn.Create(_canvas.transform);
+            PairClash.Create(_canvas.transform);
+            MarkPicker.Create(_canvas.transform);
+            VowPage.Create(_canvas.transform);
             PauseMenu.Create(_canvas.transform);
             TitleScreen.Create(_canvas.transform);
             SettingsPanel.Create(_canvas.transform);
@@ -768,7 +771,9 @@ namespace CrucibleOfEchoes
                 $"百器谱 ({WeaponCatalog.All.Count})",
                 $"饰品法器 ({RelicCatalog.All.Count})",
                 $"妄象孽物 ({MonsterAndBossCatalog.AllMonsters.Count})",
-                $"双王 ({MonsterAndBossCatalog.AllCombos.Count})"
+                $"双王 ({MonsterAndBossCatalog.AllCombos.Count})",
+                $"合璧 ({GunPairs.All.Length})",
+                $"炉印 ({Marks.All.Length})"
             };
             for (int t = 0; t < tabNames.Length; t++)
             {
@@ -905,7 +910,9 @@ namespace CrucibleOfEchoes
             if (_codexTab == 0) PopulateWeaponCodexCards(canEquip);
             else if (_codexTab == 1) PopulateRelicCodexCards(inRun);
             else if (_codexTab == 2) PopulateMonsterCodexCards();
-            else PopulateBossComboCodexCards(inRun);
+            else if (_codexTab == 3) PopulateBossComboCodexCards(inRun);
+            else if (_codexTab == 4) PopulatePairCards(canEquip);
+            else PopulateMarkCards();
         }
 
         private void PopulateWeaponCodexCards(bool canEquip)
@@ -947,6 +954,75 @@ namespace CrucibleOfEchoes
                     ShowCodexOverlay = false;
                     if (GameManager.Instance != null) GameManager.Instance.IsPaused = false;
                 };
+            }
+        }
+
+        private void PopulatePairCards(bool canEquip)
+        {
+            var list = new List<GunPairs.Pair>();
+            foreach (GunPairs.Pair p in GunPairs.All)
+            {
+                string names = p.NameCn + WeaponCatalog.Get(p.A).NameCn + WeaponCatalog.Get(p.B).NameCn + p.Text;
+                if (string.IsNullOrEmpty(_codexSearch) || names.Contains(_codexSearch)) list.Add(p);
+            }
+            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
+            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 对)";
+            for (int i = 0; i < 12; i++)
+            {
+                var card = _codexCards[i];
+                int idx = _codexPage * 12 + i;
+                card.Root.SetActive(idx < list.Count);
+                if (idx >= list.Count) continue;
+                GunPairs.Pair p = list[idx];
+                WeaponDefinition a = WeaponCatalog.Get(p.A), b = WeaponCatalog.Get(p.B);
+                card.IconA.rectTransform.anchoredPosition = new Vector2(0f, 28f);
+                card.IconA.rectTransform.sizeDelta = new Vector2(96f, 50f);
+                card.IconA.sprite = PixelArtFactory.GetWeaponSprite(a);
+                card.IconB.gameObject.SetActive(true);
+                card.IconB.rectTransform.anchoredPosition = new Vector2(0f, -28f);
+                card.IconB.rectTransform.sizeDelta = new Vector2(96f, 50f);
+                card.IconB.sprite = PixelArtFactory.GetWeaponSprite(b);
+                card.Title.text = p.NameCn;
+                card.Title.color = CrucibleUIBuilder.GoldBright;
+                card.Meta.text = $"{a.NameCn} ＋ {b.NameCn}";
+                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, $"两把都背着就生效，伤害加两成半。{p.Text}。", 15, 13);
+                card.ActionBtnGo.SetActive(canEquip);
+                card.ActionBtnLabel.text = TestTag("一起试射");
+                card.PendingAction = () =>
+                {
+                    PlayerController.Instance?.AcquireWeapon(a, true);
+                    PlayerController.Instance?.AcquireWeapon(b);
+                    if (GameManager.Instance != null && GameManager.Instance.IsInRun) GameManager.Instance.TestRun = true;
+                    ShowCodexOverlay = false;
+                    if (GameManager.Instance != null) GameManager.Instance.IsPaused = false;
+                };
+            }
+        }
+
+        private void PopulateMarkCards()
+        {
+            var list = new List<MarkDefinition>();
+            foreach (MarkDefinition m in Marks.All) if (string.IsNullOrEmpty(_codexSearch) || m.NameCn.Contains(_codexSearch) || m.Text.Contains(_codexSearch)) list.Add(m);
+            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
+            _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 张)";
+            for (int i = 0; i < 12; i++)
+            {
+                var card = _codexCards[i];
+                int idx = _codexPage * 12 + i;
+                card.Root.SetActive(idx < list.Count);
+                if (idx >= list.Count) continue;
+                MarkDefinition m = list[idx];
+                card.IconA.rectTransform.anchoredPosition = Vector2.zero;
+                card.IconA.rectTransform.sizeDelta = new Vector2(96f, 122f);
+                card.IconA.sprite = MarkPicker.Face(m);
+                card.IconB.gameObject.SetActive(false);
+                card.Title.text = m.NameCn;
+                card.Title.color = Color.Lerp(MarkPicker.SuitColor(m.Suit), Color.white, 0.3f);
+                card.Meta.text = Marks.Has(m.Id) ? "这一局已经烙上" : "器灵之火里，三张选一张";
+                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, m.Text, 16, 13);
+                card.ActionBtnGo.SetActive(false);
             }
         }
 
@@ -1054,6 +1130,8 @@ namespace CrucibleOfEchoes
                 card.IconA.sprite = BossRig.Face(bA.Id);
 
                 card.IconB.gameObject.SetActive(true);
+                card.IconB.rectTransform.anchoredPosition = new Vector2(24f, -18f);
+                card.IconB.rectTransform.sizeDelta = new Vector2(58f, 58f);
                 card.IconB.sprite = BossRig.Face(bB.Id);
 
                 card.Title.text = $"#{int.Parse(c.ComboId.Substring(4)):D3}  {c.ComboTitleCn}";
@@ -1177,9 +1255,9 @@ namespace CrucibleOfEchoes
                 _hubHeroLabel.text = kit != null ? $"{kit.ShortName}<size=16><color=#B4ABC4>　{kit.Role}</color></size>" : cls.NameCn;
                 if (Keys.Down(KeyCode.C) && !IsDialogueOpen && !IsSceneTransitioning && !ShowCodexOverlay) HeroSelectScreen.Instance.Open();
                 _hubCinderLabel.text = (ScreenText.On ? "永恒星烬 " : "") + GameManager.Instance.SaveData.SoulCinders;
-                bool pact = SanctuaryHubController.Instance != null && SanctuaryHubController.Instance.CrimsonChallengePact;
+                bool pact = Vows.SwornDegree > 0;
                 _hubPactStatusLabel.text = pact
-                    ? "绯誓已立：开局 3 层熵咒，首领星烬翻倍。向北踏上深渊巨阶出征。"
+                    ? $"誓约 {Vows.SwornDegree} 度，星烬 +{Mathf.RoundToInt((Vows.Bonus(Vows.SwornDegree) - 1f) * 100f)}%。向北踏上深渊巨阶出征。"
                     : "向北踏上深渊巨阶，进入地牢";
                 _hubPactStatusLabel.enabled = !IsDialogueOpen;
                 _hubPactStatusLabel.color = pact ? new Color(1f, 0.52f, 0.86f) : CrucibleUIBuilder.TextPrimary;

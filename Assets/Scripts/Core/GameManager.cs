@@ -20,6 +20,11 @@ namespace CrucibleOfEchoes
         public List<int> DiscoveredRelics = new List<int>();
         public List<int> DefeatedMonsters = new List<int>();
         public List<string> DefeatedBossCombos = new List<string>();
+        public List<int> BossesBeaten = new List<int>();
+        public List<int> Vows = new List<int>();     // 立在祭坛上的誓约
+        public List<int> BestVows = new List<int>(); // 按主角编号，凯旋过的最高度数；-1 是没有
+        public List<int> WornInks = new List<int>(); // 按主角编号，穿第几套墨色
+        public RunRecord Last = new RunRecord();
     }
 
     /// <summary>
@@ -94,7 +99,7 @@ namespace CrucibleOfEchoes
                 return;
 
             if (BossIntro.IsOpen) return; // 亮相时按任意键都是跳过
-            if (TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || SlashMenu.ClosedFrame == Time.frameCount) return;
+            if (TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || SlashMenu.ClosedFrame == Time.frameCount) return;
 
             if (Keys.Down(KeyCode.Escape))
             {
@@ -142,6 +147,7 @@ namespace CrucibleOfEchoes
                 ? SanctuaryHubController.Instance.GetSpawnPoint()
                 : Vector3.zero;
             PlayerController.Instance.transform.position = spawn;
+            Vows.Clear(); // 誓约只管在下面的时候
             CameraRig2D.Instance?.Focus(null); // 倒下时镜头盯着主角倒地的地方，回来要松开
             if (CameraRig2D.Instance != null)
                 CameraRig2D.Instance.transform.position = new Vector3(spawn.x, spawn.y, -10f);
@@ -207,6 +213,10 @@ namespace CrucibleOfEchoes
             RunRoute.Add(entryChamber);
             RunBosses.Clear();
             BossesMet.Clear();
+            Marks.Clear();
+            GunPairs.Clear();
+            RunMemory.Clear();
+            Vows.SetOut();
             CameraRig2D.Instance?.Focus(null);
             RunElapsedSeconds = 0f;
             IsPaused = false;
@@ -229,10 +239,13 @@ namespace CrucibleOfEchoes
                     SanctuaryHubController.Instance.VeteranArmorBlessing = false;
                     PlayerController.Instance.AddArmor(1);
                 }
-                if (SanctuaryHubController.Instance.CrimsonChallengePact)
-                {
-                    EntropyCurse += 3;
-                }
+            }
+            if (Vows.On(Vow.Curse)) EntropyCurse += 3;
+            if (Vows.On(Vow.Frail))
+            {
+                PlayerController hero = PlayerController.Instance;
+                if (hero.MaxHalfHearts >= 4) hero.AddMaxHeartContainer(-2, false);
+                else hero.ArmorPlates = Mathf.Max(0, hero.ArmorPlates - 2); // 零号只有一颗心，改扣护甲
             }
 
             DungeonGenerator.Instance.GenerateChamber(CurrentChamber);
@@ -273,6 +286,7 @@ namespace CrucibleOfEchoes
                     PlayerController.Instance.UpgradeCurrentWeaponAtAnvil();
 
                 DungeonGenerator.Instance.GenerateChamber(CurrentChamber);
+                Marks.NewFloor();
                 GameHUD.Instance?.ShowBanner($"{title} — {sub}",
                     enterSecretBranch ? new Color(0.95f, 0.48f, 1f) : new Color(0.45f, 0.92f, 1f));
                 SaveProgress();
@@ -317,14 +331,18 @@ namespace CrucibleOfEchoes
         {
             State = AppScreenState.RunVictory;
             if (!TestRun) SaveData.TotalVictories++;
-            int bonus = (SanctuaryHubController.Instance != null && SanctuaryHubController.Instance.CrimsonChallengePact) ? 80 : 40;
-            AddSoulCinders(bonus);
+            int before = Vows.Best(SelectedClassIndex);
+            if (!TestRun) Vows.Triumph(SelectedClassIndex);
+            RunMemory.NewInks = Inks.Between(before, Vows.Best(SelectedClassIndex));
+            AddSoulCinders(40);
+            RunMemory.Keep(this, true);
             SaveProgress();
         }
 
         public void TriggerPlayerDefeat()
         {
             State = AppScreenState.RunDefeat;
+            RunMemory.Keep(this, false);
             PlayerController p = PlayerController.Instance;
             if (p != null)
             {
@@ -367,7 +385,7 @@ namespace CrucibleOfEchoes
         public void AddSoulCinders(int amount)
         {
             if (TestRun && State != AppScreenState.TitleSanctuary) return;
-            if (State != AppScreenState.TitleSanctuary && amount > 0) amount = Mathf.CeilToInt(amount * Difficulty.Reward);
+            if (State != AppScreenState.TitleSanctuary && amount > 0) amount = Mathf.CeilToInt(amount * Difficulty.Reward * Vows.Reward);
             SaveData.SoulCinders += amount;
             if (State != AppScreenState.TitleSanctuary) RunCinders += amount;
             VfxManager.Instance?.SpawnFloatingText(

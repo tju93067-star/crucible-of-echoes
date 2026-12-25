@@ -127,6 +127,9 @@ namespace CrucibleOfEchoes
                 // 出生圣所角落摆设火炬陶罐增加生活气息
                 SpawnDestructible(WorldCenter + new Vector3(-4.5f, 3.2f, 0f), false);
                 SpawnDestructible(WorldCenter + new Vector3(4.5f, 3.2f, 0f), false);
+                // 一趟远征的第一枚炉印：出发前就定下打法
+                if (GameManager.Instance != null && GameManager.Instance.RunRoute.Count == 1 && Marks.Owned.Count == 0)
+                    _props.Add(InteractableProp.CreateSpiritFlame(this, WorldCenter + new Vector3(0f, 2.6f, 0f)));
             }
             else if (Type == RoomType.TreasureChest)
             {
@@ -489,7 +492,7 @@ namespace CrucibleOfEchoes
             {
                 Vector2 spawnPos = FindSpawnPoint(playerPos, at, taken);
                 taken.Add(spawnPos);
-                bool elite = forceElites || Random.value < (0.08f + curse * 0.05f);
+                bool elite = forceElites || (Vows.On(Vow.Bounty) && _aliveEnemiesInWave == 0) || Random.value < (0.08f + curse * 0.05f);
                 VfxManager.Instance?.SpawnShockwave(spawnPos, 0.7f, 0.15f, def.EyeOrCoreColor, 0.25f);
                 EnemyController.Spawn(def, spawnPos, this, elite);
                 _aliveEnemiesInWave++;
@@ -720,6 +723,7 @@ namespace CrucibleOfEchoes
             if (Type == RoomType.EliteArena)
             {
                 _props.Add(InteractableProp.CreateChest(this, WorldCenter, RollChestTier(RarityTier.C_Cobalt), false, false));
+                _props.Add(InteractableProp.CreateSpiritFlame(this, WorldCenter + new Vector3(2.4f, 0f, 0f)));
             }
             else if (Random.value < dropChance)
             {
@@ -752,6 +756,7 @@ namespace CrucibleOfEchoes
                 return;
             }
 
+            _props.Add(InteractableProp.CreateSpiritFlame(this, WorldCenter + new Vector3(0f, -0.6f, 0f)));
             _props.Add(InteractableProp.CreatePortal(this, WorldCenter + new Vector3(0f, -2.3f, 0f), false));
             if (DungeonGenerator.HasSecretSubChamberAfter(Chamber))
                 _props.Add(InteractableProp.CreatePortal(this, WorldCenter + new Vector3(3.6f, -2.3f, 0f), true));

@@ -57,6 +57,7 @@ namespace CrucibleOfEchoes
 
         public void GenerateChamber(ChamberId chamber)
         {
+            RoomPlan.Fresh(chamber);
             ClearCurrentDungeon();
             _dungeonRoot = new GameObject($"Chamber_{chamber}").transform;
             _dungeonRoot.SetParent(transform);
@@ -346,7 +347,10 @@ namespace CrucibleOfEchoes
 
             if (snapPlayerToCenter && PlayerController.Instance != null)
             {
-                PlayerController.Instance.transform.position = nextRoom.WorldCenter;
+                // 有的房型正中是柱子或破洞，传送过来要落在旁边站得住的地方
+                Vector3 mid = nextRoom.WorldCenter;
+                if ((nextRoom.Ground(mid) - mid).sqrMagnitude > 0.01f || nextRoom.HoleAt((Vector2)mid + Vector2.down * RoomController.FootDrop)) mid = nextRoom.Stand(mid);
+                PlayerController.Instance.transform.position = mid;
                 CameraRig2D.Instance?.SnapInstantToRoom(nextRoom);
             }
             else
@@ -364,7 +368,7 @@ namespace CrucibleOfEchoes
             ProjectileManager.Instance?.ClearAllProjectiles();
             EnterRoom(target, true);
             ProceduralAudioManager.Instance?.PlaySfx("dash_phase", 0.8f);
-            VfxManager.Instance?.SpawnShockwave(target.WorldCenter, 0.2f, 1.8f, Color.cyan, 0.25f);
+            VfxManager.Instance?.SpawnShockwave(PlayerController.Instance != null ? PlayerController.Instance.transform.position : target.WorldCenter, 0.2f, 1.8f, Color.cyan, 0.25f);
             return true;
         }
 

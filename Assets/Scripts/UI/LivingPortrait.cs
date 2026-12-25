@@ -26,6 +26,7 @@ namespace CrucibleOfEchoes
         public float Alpha = 1f;
 
         public string Key { get; private set; }
+        private int _ink;
         public bool Ready => _data != null;
         /// <summary>整幅场景（标题画面）：各层按 depth 错动，不套用人物的呼吸和点头。</summary>
         public bool Scene => _data != null && _data.scene != 0;
@@ -71,8 +72,11 @@ namespace CrucibleOfEchoes
         public bool Show(string key)
         {
             gameObject.SetActive(true);
-            if (key == Key && _data != null) return true;
+            int hero = Inks.HeroOf(key), ink = hero >= 0 ? HeroArt.InkOf(hero) : 0;
+            if (key == Key && ink == _ink && _data != null) return true;
+            bool recolor = key == Key;
             Key = key;
+            _ink = ink;
             _data = LoadData(key);
             foreach (PortraitLayer l in _layers) l.gameObject.SetActive(false);
             if (_motes != null) _motes.gameObject.SetActive(false);
@@ -87,14 +91,14 @@ namespace CrucibleOfEchoes
                 PortraitLayer l = _layers[i];
                 l.transform.SetSiblingIndex(i);
                 l.gameObject.SetActive(true);
-                l.Bind(this, _data.layers[i], i < body);
+                l.Bind(this, _data.layers[i], i < body, hero, ink);
             }
             if (_motes == null) _motes = NewGraphic<PortraitMotes>("Motes");
             _motes.transform.SetAsLastSibling();
             _motes.gameObject.SetActive(!string.IsNullOrEmpty(_data.motes));
             ColorUtility.TryParseHtmlString(_data.moteColor, out Color mc);
             _motes.Bind(this, _data.motes, mc);
-            _shown = 0f;
+            _shown = recolor ? 0.55f : 0f;
             _blink = 1.2f;
             Step(0f);
             return true;
@@ -240,12 +244,12 @@ namespace CrucibleOfEchoes
 
         public override Texture mainTexture => _tex != null ? _tex : s_WhiteTexture;
 
-        public void Bind(LivingPortrait owner, LivingPortrait.LayerData d, bool behind)
+        public void Bind(LivingPortrait owner, LivingPortrait.LayerData d, bool behind, int hero, int ink)
         {
             _owner = owner;
             _d = d;
             _behind = behind;
-            _tex = Resources.Load<Texture2D>("Portraits/" + d.file);
+            _tex = Inks.Print(Resources.Load<Texture2D>("Portraits/" + d.file), hero, ink);
             _reach = 1f;
             for (int i = 0; i < 4; i++)
                 _reach = Mathf.Max(_reach, Vector2.Distance(new Vector2(d.px, d.py), new Vector2(d.x + (i & 1) * d.w, d.y + (i >> 1) * d.h)));

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace CrucibleOfEchoes
 {
     /// <summary>
-    /// 320种不重复可玩武器库（超越《挺进枪牢》~240把武器体量）+ 128种双器共鸣词条(Synergies)。
+    /// 320种不重复可玩武器库（超越《挺进枪牢》~240把武器体量）+ 36 种器系共鸣 + 28 对合璧。
     /// 包含：8把职业初始无限弹药配枪 + 56把手工传奇签名神器 + 256把八大器系×16弹道×16元素词缀精调武器。
     /// </summary>
     public static class WeaponCatalog
@@ -33,16 +33,37 @@ namespace CrucibleOfEchoes
         {
             EnsureInitialized();
             List<WeaponDefinition> pool = new List<WeaponDefinition>();
+            var odds = new List<float>();
+            float sum = 0f;
             for (int i = 0; i < _all.Count; i++)
             {
                 WeaponDefinition w = _all[i];
                 if (w.MaxAmmo == -1) continue; // 不在宝箱掉落初始无限副武器
-                if (w.Rarity >= minTier && w.Rarity <= maxTier)
-                    pool.Add(w);
+                if (w.Rarity < minTier || w.Rarity > maxTier) continue;
+                float o = Odds(w);
+                pool.Add(w);
+                odds.Add(o);
+                sum += o;
             }
-            if (pool.Count == 0) pool.AddRange(_all);
-            int idx = rng != null ? rng.Next(pool.Count) : Random.Range(0, pool.Count);
-            return pool[idx];
+            if (pool.Count == 0) return _all[Random.Range(0, _all.Count)];
+            float roll = (rng != null ? (float)rng.NextDouble() : Random.value) * sum;
+            for (int i = 0; i < pool.Count; i++) if ((roll -= odds[i]) <= 0f) return pool[i];
+            return pool[pool.Count - 1];
+        }
+
+        /// <summary>名器比量产枪好抽得多；身上有一把，它的搭档更容易出现；已经有的很少再出。</summary>
+        private static float Odds(WeaponDefinition w)
+        {
+            float o = w.IsSignature ? 6f : 1f;
+            PlayerController p = PlayerController.Instance;
+            if (p == null || GameManager.Instance == null || !GameManager.Instance.IsInRun) return o;
+            int mate = GunPairs.Mate(w.Id);
+            foreach (WeaponRuntimeInstance g in p.Arsenal)
+            {
+                if (g.Def.Id == w.Id) return o * 0.12f;
+                if (mate > 0 && g.Def.Id == mate) o *= 5f;
+            }
+            return o;
         }
 
         public static SynergyDefinition CheckSynergy(WeaponDefinition a, WeaponDefinition b)
@@ -83,7 +104,7 @@ namespace CrucibleOfEchoes
             BuildStarterWeapons();      // ID 1..8 (8把职业初始无限弹药武器)
             BuildSignatureWeapons();    // ID 9..64 (56把手工传奇与特色签名神器)
             BuildArchetypeMatrix();     // ID 65..320 (256把八大流派×16弹道×16特效独特组合武器)
-            BuildSynergyCatalog();      // 128条双武器共鸣羁绊
+            BuildSynergyCatalog();      // 36 种器系共鸣 + 28 对合璧
         }
 
         private static void Register(WeaponDefinition def)
@@ -339,7 +360,7 @@ namespace CrucibleOfEchoes
 
         private static void BuildSynergyCatalog()
         {
-            // 28条跨流派/同流派通用元素共鸣 + 100条专属神器名器宿命共鸣 = 128条共鸣羁绊
+            // 36 种器系共鸣：手里这把和下一把属于哪两系，就得哪种加成
             string[,] pairNames =
             {
                 { "双炉过载", "星火燎原", "烈焰战歌", "火墨丹青", "冰火两仪", "雷火交加", "菌火焚原", "猛火爆炒" },
@@ -376,27 +397,23 @@ namespace CrucibleOfEchoes
                 }
             }
 
-            // 补足100条专属名器双剑合璧羁绊 (总计136条 > 128条)
-            for (int k = 0; k < 100; k++)
+            // 28 对合璧，写在 GunPairs 里
+            foreach (GunPairs.Pair p in GunPairs.All)
             {
-                int wA = 9 + (k % 56);
-                int wB = 9 + ((k * 7 + 13) % 56);
-                if (wA == wB) wB = 9 + ((wB + 1) % 56);
-                WeaponDefinition defA = _byId[wA];
-                WeaponDefinition defB = _byId[wB];
                 synCount++;
                 _synergies.Add(new SynergyDefinition
                 {
                     Id = $"SYN_{synCount:D3}",
-                    NameCn = $"【绝响·{defA.NameCn.Substring(0, Mathf.Min(2, defA.NameCn.Length))}{defB.NameCn.Substring(0, Mathf.Min(2, defB.NameCn.Length))}合璧】",
-                    FamilyA = defA.Family,
-                    FamilyB = defB.Family,
-                    SpecificWeaponA = wA,
-                    SpecificWeaponB = wB,
-                    DamageMultiplier = 1.38f,
-                    BonusProjectiles = 1,
-                    BonusPayload = defB.Payload != PayloadEffect.None ? defB.Payload : PayloadEffect.EchoRefract,
-                    DescriptionCn = $"《{defA.NameCn}》与《{defB.NameCn}》宿命共鸣：伤害+38%，每次开火额外迸发1枚融合器灵弹！"
+                    NameCn = $"【合璧·{p.NameCn}】",
+                    FamilyA = _byId[p.A].Family,
+                    FamilyB = _byId[p.B].Family,
+                    SpecificWeaponA = p.A,
+                    SpecificWeaponB = p.B,
+                    DamageMultiplier = 1.25f,
+                    BonusProjectiles = 0,
+                    BonusPayload = p.Pay,
+                    Pair = p,
+                    DescriptionCn = $"《{_byId[p.A].NameCn}》与《{_byId[p.B].NameCn}》合璧：伤害+25%，{p.Text}！"
                 });
             }
         }

@@ -52,7 +52,10 @@ namespace CrucibleOfEchoes.Editor
             var classes = LoreAndClassesDatabase.Classes;
 
             if (weapons.Count < 320) throw new Exception($"武器数量不足320: {weapons.Count}");
-            if (synergies.Count < 128) throw new Exception($"共鸣数量不足128: {synergies.Count}");
+            if (synergies.Count < 64) throw new Exception($"共鸣数量不足64: {synergies.Count}");
+            var paired = new HashSet<int>();
+            foreach (var pr in GunPairs.All) if (!paired.Add(pr.A) || !paired.Add(pr.B) || !WeaponCatalog.Get(pr.A).IsSignature || !WeaponCatalog.Get(pr.B).IsSignature) throw new Exception($"合璧重复或不是名器: {pr.NameCn}");
+            if (paired.Count != 56) throw new Exception($"有名器没配上搭档: {paired.Count}");
             if (relics.Count < 280) throw new Exception($"饰品法器数量不足280: {relics.Count}");
             if (monsters.Count < 120) throw new Exception($"怪物种类不足120: {monsters.Count}");
             if (bosses.Count < 12) throw new Exception($"核心首领不足12: {bosses.Count}");

@@ -17,6 +17,7 @@ namespace CrucibleOfEchoes
             public string Name, Line;
             public float Plain, Pits; // 没有洞的房间和有洞的房间里各有多容易出现
             public int From;          // 第几层开始出现
+            public int Home;          // 只属于第几层（从 1 数），0 是哪层都能来
         }
 
         private static readonly Squad[] All =
@@ -32,6 +33,18 @@ namespace CrucibleOfEchoes
             new Squad { Name = "埋伏",   Line = "Q+ A< K^ Q+ L_ B< K< V< A<", Plain = 0.7f, Pits = 0.5f, From = 1 },
             new Squad { Name = "隔岸",   Line = "L_ K_ M_ B^ K_ L_ S^ K< T_", Plain = 0.4f, Pits = 1.8f },
             new Squad { Name = "拽人",   Line = "G+ B^ V^ K_ M_ B< K^ V< K_", Plain = 0.5f, Pits = 1.8f, From = 4 },
+
+            // 每层一套专属的，和这一层的机关配着来
+            new Squad { Name = "风箱队", Line = "B< V^ S^ B^ V< K_ B< V^ K<", Plain = 6.2f, Pits = 6.2f, Home = 1 }, // 往蒸汽阀上赶人
+            new Squad { Name = "顺流", Line = "V^ L_ V^ B< M_ V< L_ B< V^", Plain = 6.2f, Pits = 6.2f, Home = 2 }, // 炸弹跟着水流漂过来
+            new Squad { Name = "抄经班", Line = "M_ L_ A< K^ M_ A< S^ L_ K<", Plain = 6.2f, Pits = 6.2f, Home = 3 }, // 专等人陷进墨潭
+            new Squad { Name = "守陵人", Line = "W+ S^ S^ C_ W_ K^ S^ C_ K<", Plain = 6.2f, Pits = 6.2f, Home = 4 }, // 弹幕很密，留着石碑来解
+            new Squad { Name = "合奏", Line = "W+ W_ K^ L_ A< K_ W_ L_ K<", Plain = 6.2f, Pits = 6.2f, Home = 5 }, // 等钟响再穿过去
+            new Squad { Name = "鼠群", Line = "B< P^ B< K^ P^ B^ V< K< B<", Plain = 6.2f, Pits = 6.2f, Home = 6 }, // 多得数不清，上转盘绕着打
+            new Squad { Name = "孢群", Line = "P^ M_ P< V^ C_ P^ V< K_ B<", Plain = 6.2f, Pits = 6.2f, Home = 7 }, // 挤在一起，正好引爆孢子
+            new Squad { Name = "对极", Line = "G+ D^ G_ L_ D^ K< G_ L_ B<", Plain = 6.2f, Pits = 6.2f, Home = 8 }, // 牵引和磁柱一起扯
+            new Squad { Name = "裂隙客", Line = "A< R< L_ A< W+ R_ L_ A< K^", Plain = 6.2f, Pits = 6.2f, Home = 9 }, // 神出鬼没，隔着裂隙也能打
+            new Squad { Name = "近卫", Line = "D^ D^ W+ L_ R< G_ B< C_ K^", Plain = 6.2f, Pits = 6.2f, Home = 10 }, // 母炉最后的一班守卫
         };
 
         private const string Letters = "KBTLCSPAMQOVWDGR"; // 顺序和 MonsterArchetype 一致
@@ -77,7 +90,7 @@ namespace CrucibleOfEchoes
         }
 
         // 同一套不连着来两次
-        private static float Weight(Squad s, int depth, bool pits) => depth < s.From || s.Name == _last ? 0f : (pits ? s.Pits : s.Plain);
+        private static float Weight(Squad s, int depth, bool pits) => depth < s.From || (s.Home != 0 && s.Home != depth + 1) || s.Name == _last ? 0f : (pits ? s.Pits : s.Plain);
 
         /// <summary>这一层没有这种怪，就找打法最像的顶上。</summary>
         private static MonsterDefinition Find(List<MonsterDefinition> pool, MonsterArchetype want)

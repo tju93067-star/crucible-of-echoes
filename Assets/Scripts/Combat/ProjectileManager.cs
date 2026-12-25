@@ -43,6 +43,10 @@ namespace CrucibleOfEchoes
             public float Height, Angle, Size, DropClock, Seed, BaseSpeed;
             public Vector2 Shown;          // 上一帧画在哪里，用来算朝向
             public bool Landed, Held;      // Held：钟声里停在半空
+            public string From;            // 敌弹：谁打的
+            public int FromBoss, FromMob;
+            public bool Side;              // 合璧绝招带出来的，不再计数
+            public bool Boom, Grazed;      // 炉印：打中会爆炸；已经擦过主角一次
             public float WarpAt = -9f;     // 上次钻过裂隙的时刻
             public readonly HashSet<Transform> HitTargets = new HashSet<Transform>();
         }
@@ -221,6 +225,7 @@ namespace CrucibleOfEchoes
 
         public ActiveBullet SpawnEnemyProjectile(Vector2 pos, Vector2 dir, float speed, Color rimColor, float scale = 1.0f, float maxLife = 5.5f, bool homing = false, int look = 0)
         {
+            if (Vows.On(Vow.Wind)) speed *= 1.2f;
             GameObject go = ObtainGo();
             SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
             // 敌弹统一偏洋红，任何楼层配色下都能一眼和己方子弹区分
@@ -238,6 +243,7 @@ namespace CrucibleOfEchoes
                 Go = go,
                 Sr = sr,
                 IsPlayer = false,
+                From = RunMemory.FromName, FromBoss = RunMemory.FromBoss, FromMob = RunMemory.FromMob,
                 Pos = pos,
                 OriginPos = pos,
                 Dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.down,
@@ -490,10 +496,17 @@ namespace CrucibleOfEchoes
                     }
 
                     float hitR = b.Radius + 0.30f * Balance.HeroSize;
-                    if ((b.Pos - (Vector2)player.transform.position).sqrMagnitude <= hitR * hitR)
+                    float gap2 = (b.Pos - (Vector2)player.transform.position).sqrMagnitude;
+                    if (gap2 <= hitR * hitR)
                     {
                         Recycle(b);
+                        if (b.From != null) RunMemory.Hurt(b.From, b.FromBoss, b.FromMob);
                         player.TakeDamage(1);
+                    }
+                    else if (!b.Grazed && Marks.Has(Mark.Graze) && gap2 <= (hitR + 0.5f) * (hitR + 0.5f))
+                    {
+                        b.Grazed = true;
+                        Marks.Grazed(player, b.Pos);
                     }
                 }
             }
@@ -732,8 +745,8 @@ namespace CrucibleOfEchoes
                 {
                     b.HitTargets.Add(enemy.transform);
                     bool crit = Random.value < b.CritChance;
-                    float finalDmg = crit ? b.Damage * 1.85f : b.Damage;
-                    enemy.ApplyHit(finalDmg, b.Dir, b.Knockback, b.Payload, b.SecondaryPayload, crit);
+                    float finalDmg = Marks.Hitting(b, enemy.transform.position, crit ? b.Damage * 1.85f : b.Damage, crit);
+                    enemy.ApplyHit(finalDmg, b.Dir, b.Knockback, b.Payload, Marks.Tag(b.SecondaryPayload), crit);
                     Reticle.Hit(crit, enemy.IsDead);
                     OnPlayerBulletConnected(b, enemy.transform.position, crit);
 
@@ -758,8 +771,8 @@ namespace CrucibleOfEchoes
                 {
                     b.HitTargets.Add(boss.transform);
                     bool crit = Random.value < b.CritChance;
-                    float finalDmg = crit ? b.Damage * 1.75f : b.Damage;
-                    boss.ApplyHit(finalDmg, b.Payload, crit);
+                    float finalDmg = Marks.Hitting(b, boss.transform.position, crit ? b.Damage * 1.75f : b.Damage, crit);
+                    boss.ApplyHit(finalDmg, Marks.Tag(b.Payload), crit);
                     Reticle.Hit(crit, boss.IsDead);
                     OnPlayerBulletConnected(b, boss.transform.position, crit);
 
@@ -779,6 +792,8 @@ namespace CrucibleOfEchoes
         {
             if (PlayerController.Instance != null)
                 PlayerController.Instance.NotifyDamageDealt(b.Damage);
+            Marks.Connected(b, hitPos);
+            GunPairs.Hit(b, hitPos);
             Impact(b, Vector2.Lerp(b.Shown, hitPos, 0.35f), crit ? 1.25f : 1f);
 
             if (b.Pattern == FirePattern.ClusterMortar || b.Pattern == FirePattern.GravitySingularity || b.Pattern == FirePattern.HazardMine)
@@ -867,7 +882,7 @@ namespace CrucibleOfEchoes
             }
         }
 
-        private static void PullEnemiesToward(Vector2 center, float radius, float pullStep)
+        public static void PullEnemiesToward(Vector2 center, float radius, float pullStep)
         {
             float r2 = radius * radius;
             for (int i = 0; i < EnemyController.ActiveEnemies.Count; i++)

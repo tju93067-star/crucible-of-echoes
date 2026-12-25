@@ -104,18 +104,23 @@ namespace CrucibleOfEchoes
             return s;
         }
 
-        public static Sprite Portrait(int classId) => Load($"Heroes/hero_{classId}_portrait");
+        /// <summary>选角页预览某一套墨色时，临时盖过身上穿的。</summary>
+        public static int TryHero = -1, TryInk;
+        public static int InkOf(int classId) => classId == TryHero ? TryInk : Inks.Worn(classId);
+        private static Sprite Dyed(int classId, string path) => Inks.Print(Load(path), classId, InkOf(classId));
+
+        public static Sprite Portrait(int classId) => Dyed(classId, $"Heroes/hero_{classId}_portrait");
         /// <summary>对话框用的半身裁切。</summary>
-        public static Sprite Bust(int classId) => Load($"Heroes/hero_{classId}_portrait_bust");
+        public static Sprite Bust(int classId) => Dyed(classId, $"Heroes/hero_{classId}_portrait_bust");
         /// <summary>血条旁用的脸部裁切。</summary>
-        public static Sprite Face(int classId) => Load($"Heroes/hero_{classId}_portrait_face");
+        public static Sprite Face(int classId) => Dyed(classId, $"Heroes/hero_{classId}_portrait_face");
         public static Sprite SkillIcon(int classId) => Load($"UI/skill_{classId}");
 
         public static Sprite Body(int classId, int frame, int rollFrame, bool shooting)
         {
             if (HeroRoster.Find(classId) == null) return null;
-            if (rollFrame >= 0) return Load($"Heroes/hero_{classId}_r{Mathf.Clamp(rollFrame, 0, 5)}");
-            return Load($"Heroes/hero_{classId}_{((frame % 4) + 4) % 4}{(shooting ? "s" : "")}");
+            if (rollFrame >= 0) return Dyed(classId, $"Heroes/hero_{classId}_r{Mathf.Clamp(rollFrame, 0, 5)}");
+            return Dyed(classId, $"Heroes/hero_{classId}_{((frame % 4) + 4) % 4}{(shooting ? "s" : "")}");
         }
     }
 }

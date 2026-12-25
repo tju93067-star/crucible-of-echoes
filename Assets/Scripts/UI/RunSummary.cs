@@ -67,6 +67,27 @@ namespace CrucibleOfEchoes
             return steps;
         }
 
+        /// <summary>这一趟烙上的炉印，一排小卡面。</summary>
+        public static List<Step> Seals(RectTransform host, float y, float height)
+        {
+            var steps = new List<Step>();
+            int n = Marks.Owned.Count;
+            float w = height * 0.75f, gap = Mathf.Min(w + 12f, 1040f / Mathf.Max(1, n));
+            for (int i = 0; i < n; i++)
+            {
+                MarkDefinition d = Marks.Owned[i];
+                RectTransform r = Hidden("Seal", host, new Vector2((i - (n - 1) * 0.5f) * gap, y), new Vector2(w, height));
+                Image trim = r.gameObject.AddComponent<Image>();
+                trim.color = MarkPicker.SuitColor(d.Suit);
+                trim.raycastTarget = false;
+                RawImage art = CrucibleUIBuilder.StretchRect("Art", r, 2f, 2f, 2f, 2f).gameObject.AddComponent<RawImage>();
+                art.texture = MarkPicker.Picture(d);
+                art.raycastTarget = false;
+                steps.Add(new Step { Rt = r, Seconds = 0.06f, Sfx = "pickup", Pitch = 0.9f + i * 0.05f });
+            }
+            return steps;
+        }
+
         public static List<Step> Loot(RectTransform host, PlayerController p)
         {
             var steps = new List<Step>();
