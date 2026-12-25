@@ -77,7 +77,9 @@ namespace CrucibleOfEchoes
         private readonly Stack<GameObject> _pool = new Stack<GameObject>(256);
         private readonly List<HazardZone> _hazards = new List<HazardZone>(32);
 
-        public float EnemyBulletTimeScale = 1f;
+        private float _foeTime = 1f;
+        /// <summary>敌人的时间快慢：子弹时间会放慢，高难度会加快。</summary>
+        public float EnemyBulletTimeScale { get => _foeTime * Difficulty.FoeSpeed; private set => _foeTime = value; }
         private float _bulletTimeTimer;
 
         private void Awake()
@@ -191,7 +193,7 @@ namespace CrucibleOfEchoes
                 CritChance = critChance,
                 Age = 0f,
                 MaxLife = maxLife,
-                Radius = 0.24f * visualScale,
+                Radius = 0.21f * visualScale,
                 PierceLeft = pierce,
                 BounceLeft = bounce,
                 Homing = homing || pattern == FirePattern.HomingSwarm,
@@ -228,7 +230,8 @@ namespace CrucibleOfEchoes
             sr.color = Color.white;
             sr.flipY = false;
             go.transform.position = pos;
-            go.transform.localScale = Vector3.one * scale * 1.12f;
+            go.transform.localScale = Vector3.one * scale * 1.12f * Balance.FoeShotSize;
+            sr.sortingOrder = SortingOrders.FoeShot;
 
             var b = new ActiveBullet
             {
@@ -242,7 +245,7 @@ namespace CrucibleOfEchoes
                 Damage = 1f,
                 Age = 0f,
                 MaxLife = maxLife,
-                Radius = 0.22f * scale,
+                Radius = 0.22f * Balance.FoeShotSize * scale,
                 Homing = homing,
                 Pattern = FirePattern.SinglePrecision,
                 BaseColor = rimColor,
@@ -395,7 +398,7 @@ namespace CrucibleOfEchoes
                 {
                     activeRoom.NotifyWallHit(nextPos, b.IsPlayer, b.Damage);
                     // 打在墙上也要有回应
-                    ParticleField.Sparks(b.Pos, -b.Dir, b.IsPlayer ? 4 : 2, 62f, 4.5f, b.BaseColor, 0.05f, 0.18f);
+                    ParticleField.Sparks(b.Pos, -b.Dir, 2, 62f, 4.5f, b.BaseColor, 0.05f, 0.18f);
                     if (b.IsPlayer) ParticleField.Chunks(b.Pos, -b.Dir, 2, 55f, 2f, new Color(0.46f, 0.42f, 0.46f), new Color(0.26f, 0.23f, 0.28f), 0.07f, 0.35f, 0.7f, 2.2f);
                     if (b.BounceLeft > 0)
                     {
@@ -405,7 +408,8 @@ namespace CrucibleOfEchoes
                         if (hitX) b.Dir.x = -b.Dir.x;
                         if (hitY) b.Dir.y = -b.Dir.y;
                         if (!hitX && !hitY) b.Dir = -b.Dir;
-                        b.Damage *= 1.12f; // 反弹增伤
+                        b.MaxLife = Mathf.Min(b.MaxLife, b.Age + 0.8f); // 弹过之后很快消失，不在场上乱窜
+                        if (b.IsPlayer) b.Sr.color = new Color(1f, 1f, 1f, 0.6f);
                         if (b.Style != null) ShotBursts.Pop(b.Style.Hit, b.Pos, b.Style.HitScale * 0.6f);
                         if (b.IsPlayer && b.Payload == PayloadEffect.TimeDilation) SpawnHazardZone(b.Pos, 1.3f, 1.6f, b.Damage * 0.12f, PayloadEffect.TimeDilation, new Color(0.62f, 0.5f, 1f), true);
                         nextPos = b.Pos + b.Dir * 0.12f;
@@ -485,7 +489,7 @@ namespace CrucibleOfEchoes
                         continue;
                     }
 
-                    float hitR = b.Radius + 0.30f;
+                    float hitR = b.Radius + 0.30f * Balance.HeroSize;
                     if ((b.Pos - (Vector2)player.transform.position).sqrMagnitude <= hitR * hitR)
                     {
                         Recycle(b);
@@ -561,7 +565,8 @@ namespace CrucibleOfEchoes
             ShotTrails.End(b.Trail);
             b.Style = st;
             b.Frames = ShotArt.Get(shot ?? st.Shots[index % st.Shots.Length]);
-            b.Size = st.Scale * size;
+            b.Size = st.Scale * size * Balance.ShotSize;
+            b.Sr.sortingOrder = SortingOrders.Projectile;
             b.Seed = Random.value * 6.28f;
             b.Angle = Mathf.Atan2(b.Dir.y, b.Dir.x) * Mathf.Rad2Deg;
             b.Shown = b.Pos;
@@ -573,7 +578,11 @@ namespace CrucibleOfEchoes
             if (st.Alt != null && index % st.Shots.Length == 1) { tailA = new Color(0.95f, 1f, 1f); tailB = new Color(0.5f, 0.86f, 0.96f); }
             b.Trail = null;
             Pose(b, 0f);
-            b.Trail = ShotTrails.Begin(st.Tail, b.Shown, tailA, tailB, st.Width * Mathf.Min(1.6f, size), st.Life);
+            float busy = Mathf.InverseLerp(12f, 50f, _bullets.Count); // 场上子弹越密，拖尾越短越淡，别盖住敌人的子弹
+            tailA.a *= Mathf.Lerp(0.55f, 0.28f, busy);
+            tailB.a *= Mathf.Lerp(0.55f, 0.28f, busy);
+            b.Sr.color = Color.white;
+            b.Trail = ShotTrails.Begin(st.Tail, b.Shown, tailA, tailB, st.Width * Balance.ShotSize * Mathf.Min(1.6f, size), st.Life * Mathf.Lerp(0.75f, 0.35f, busy));
         }
 
         /// <summary>在弹道的基础上加上这把枪自己的飞行脾气。</summary>
@@ -815,7 +824,7 @@ namespace CrucibleOfEchoes
                 {
                     float ang = (k * 360f / n) * Mathf.Deg2Rad;
                     SpawnPlayerProjectile(b.Pos, new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)), 12f, b.Damage * 2.4f / n,
-                        b.Payload, b.BaseColor, 0, 1, false, FirePattern.SinglePrecision, 2f, 0.05f, true, 1f, PayloadEffect.None, 1f, b.Style.Shard);
+                        b.Payload, b.BaseColor, 0, 0, false, FirePattern.SinglePrecision, 2f, 0.05f, true, 1f, PayloadEffect.None, 1f, b.Style.Shard);
                 }
             }
         }
@@ -845,15 +854,14 @@ namespace CrucibleOfEchoes
         public void DamageEnemiesInRadius(Vector2 center, float radius, float damage, PayloadEffect effect)
         {
             float r2 = radius * radius;
-            for (int i = EnemyController.ActiveEnemies.Count - 1; i >= 0; i--)
+            // 打死一只可能连着炸死别的，名单会变，所以先抄一份
+            foreach (EnemyController e in EnemyController.ActiveEnemies.ToArray())
             {
-                var e = EnemyController.ActiveEnemies[i];
                 if (e != null && !e.IsDead && ((Vector2)e.transform.position - center).sqrMagnitude <= r2)
                     e.ApplyHit(damage, ((Vector2)e.transform.position - center).normalized, 3.5f, effect, PayloadEffect.None, false);
             }
-            for (int i = BossController.ActiveBosses.Count - 1; i >= 0; i--)
+            foreach (BossController b in BossController.ActiveBosses.ToArray())
             {
-                var b = BossController.ActiveBosses[i];
                 if (b != null && !b.IsDead && ((Vector2)b.transform.position - center).sqrMagnitude <= r2)
                     b.ApplyHit(damage, effect, false);
             }
@@ -868,7 +876,7 @@ namespace CrucibleOfEchoes
                 if (e == null || e.IsDead) continue;
                 Vector2 diff = center - (Vector2)e.transform.position;
                 if (diff.sqrMagnitude <= r2 && diff.sqrMagnitude > 0.04f)
-                    e.transform.position += (Vector3)(diff.normalized * pullStep);
+                    e.Drift(diff.normalized * pullStep); // 碰到墙会停，不会被拽进墙里
             }
         }
 

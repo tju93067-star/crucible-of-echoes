@@ -22,6 +22,7 @@ namespace CrucibleOfEchoes
             public Text Label;
             public Image Bar;
             public Image[] Pips;
+            public Text[] Words; // 用文字表示的几档
             public Func<int> Get;
             public Action<int> Set;
             public int Max;
@@ -87,22 +88,29 @@ namespace CrucibleOfEchoes
             AddRow("震动", GameSettings.Max, () => GameSettings.Shake, v => { GameSettings.Shake = v; CameraRig2D.Instance?.AddShake(0.4f); });
             AddRow("全屏", 1, () => GameSettings.Fullscreen ? 1 : 0, v => GameSettings.Fullscreen = v == 1);
             AddRow("文字", 1, () => ScreenText.On ? 1 : 0, v => ScreenText.On = v == 1);
+            AddRow("难度", Difficulty.Hard, () => Difficulty.Level, v => Difficulty.Level = v, Difficulty.Names);
             AddRow("返回", 0, null, null);
 
             _keys = CrucibleUIBuilder.StretchRect("Keys", rt);
             BuildKeys();
         }
 
-        private void AddRow(string label, int max, Func<int> get, Action<int> set)
+        private void AddRow(string label, int max, Func<int> get, Action<int> set, string[] names = null)
         {
-            float y = 226f - _rows.Count * 92f;
+            float y = 250f - _rows.Count * 86f;
             var r = new Row { Max = max, Get = get, Set = set };
             r.Rt = CrucibleUIBuilder.CreateRect("Row", _settings, Mid, Mid, Mid, new Vector2(0f, y), new Vector2(860f, 80f));
             r.Bar = CrucibleUIBuilder.CreateSpriteIcon("Bar", r.Rt, Resources.Load<Sprite>("UI/boss_slash"), Mid, Mid, Mid, new Vector2(20f, 0f), new Vector2(940f, 86f), false);
             r.Label = CrucibleUIBuilder.CreateText("Label", r.Rt, label, 42, Cream, TextAnchor.MiddleLeft, FontStyle.Bold, Mid, Mid, Mid, new Vector2(-270f, 5f), new Vector2(260f, 70f));
             r.Label.font = CrucibleUIBuilder.GetTitleFont();
             int n = max == 1 ? 1 : max;
-            r.Pips = new Image[max == 0 ? 0 : n];
+            r.Pips = new Image[max == 0 || names != null ? 0 : n];
+            if (names != null)
+            {
+                r.Words = new Text[names.Length];
+                for (int i = 0; i < names.Length; i++)
+                    r.Words[i] = CrucibleUIBuilder.CreateText("Word", r.Rt, names[i], 32, Cream, TextAnchor.MiddleCenter, FontStyle.Bold, Mid, Mid, Mid, new Vector2(-70f + i * 150f, 3f), new Vector2(150f, 60f));
+            }
             for (int i = 0; i < r.Pips.Length; i++)
             {
                 float w = max == 1 ? 92f : 38f;
@@ -201,7 +209,11 @@ namespace CrucibleOfEchoes
                 Row r = _rows[i];
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(r.Rt, Input.mousePosition, null, out Vector2 at) || !r.Rt.rect.Contains(at)) continue;
                 if ((Input.mousePosition - _mouse).sqrMagnitude > 1f) _sel = i;
-                if (r.Max > 1 && Input.GetMouseButton(0) && at.x > -150f)
+                if (r.Words != null)
+                {
+                    if (Input.GetMouseButtonDown(0) && at.x > -150f) r.Set(Mathf.Clamp(Mathf.FloorToInt((at.x + 145f) / 150f), 0, r.Max));
+                }
+                else if (r.Max > 1 && Input.GetMouseButton(0) && at.x > -150f)
                 {
                     int want = Mathf.Clamp(Mathf.CeilToInt((at.x + 120f) / 47f), 0, r.Max);
                     if (want != r.Get()) r.Set(want);
@@ -231,6 +243,15 @@ namespace CrucibleOfEchoes
                 r.Label.color = Color.Lerp(Cream, CrucibleUIBuilder.GoldBright, r.On);
                 if (r.Max == 0) continue;
                 int v = r.Get();
+                if (r.Words != null)
+                {
+                    for (int k = 0; k < r.Words.Length; k++)
+                    {
+                        r.Words[k].color = k == v ? CrucibleUIBuilder.GoldBright : new Color(0.55f, 0.50f, 0.64f);
+                        r.Words[k].rectTransform.localScale = Vector3.one * (k == v ? 1.15f : 0.9f);
+                    }
+                    continue;
+                }
                 if (r.Max == 1)
                 {
                     r.Pips[0].color = v == 1 ? new Color(0.62f, 0.34f, 0.10f) : Dull;

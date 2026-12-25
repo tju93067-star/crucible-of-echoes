@@ -106,6 +106,13 @@ namespace CrucibleOfEchoes
             }, dt);
         }
 
+        /// <summary>掉进破洞，整个人沉到地板下面。</summary>
+        public void Drop(Vector2 push)
+        {
+            _rig.Paint(false, Color.white);
+            Plunge.Take(_node, push, c => _rig.Paint(false, c));
+        }
+
         /// <summary>倒下：朝子弹去的方向散成零件。</summary>
         public void Shatter(Vector2 push, float power)
         {

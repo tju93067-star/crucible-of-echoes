@@ -140,7 +140,7 @@ namespace CrucibleOfEchoes
                         CurrentPayload != PayloadEffect.None ? CurrentPayload : PayloadEffect.VoltShock,
                         col,
                         1,
-                        1,
+                        0,
                         true,
                         FirePattern.HomingSwarm,
                         2.5f,

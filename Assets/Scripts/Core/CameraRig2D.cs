@@ -46,7 +46,7 @@ namespace CrucibleOfEchoes
         {
             if (room == null) return;
             _roomAnchor = room.WorldCenter;
-            _targetOrthoSize = room.Type == RoomType.BossCrucible ? 7.8f : BaseOrthoSize;
+            _targetOrthoSize = room.Type == RoomType.BossCrucible ? 8.3f : BaseOrthoSize;
             if (_cam != null) _cam.orthographicSize = _targetOrthoSize;
             Vector3 start = PlayerController.Instance != null ? PlayerController.Instance.transform.position : _roomAnchor;
             _base = new Vector3(start.x, start.y, -10f);
@@ -59,7 +59,7 @@ namespace CrucibleOfEchoes
         {
             if (room == null) return;
             _roomAnchor = room.WorldCenter;
-            _targetOrthoSize = room.Type == RoomType.BossCrucible ? 7.8f : BaseOrthoSize;
+            _targetOrthoSize = room.Type == RoomType.BossCrucible ? 8.3f : BaseOrthoSize;
         }
 
         public void SnapOrFocusRoom(RoomController room) => SmoothFocusRoom(room);
@@ -77,6 +77,19 @@ namespace CrucibleOfEchoes
             dir = dir.normalized * (amount * 42f * GameSettings.ShakeGain);
             _kickX.V = Mathf.Clamp(_kickX.V + dir.x, -9f, 9f);
             _kickY.V = Mathf.Clamp(_kickY.V + dir.y, -9f, 9f);
+        }
+
+        /// <summary>镜头不往墙外多跑，画面尽量留给房间；房间比画面小就居中。</summary>
+        private Vector3 Frame(Vector3 want)
+        {
+            RoomController room = DungeonGenerator.Instance != null ? DungeonGenerator.Instance.CurrentRoom : null;
+            if (room == null || GameManager.Instance.State == GameManager.AppScreenState.TitleSanctuary) return want;
+            const float margin = 2.0f;
+            float h = _targetOrthoSize, w = h * _cam.aspect;
+            float dx = Mathf.Max(0f, room.WidthTiles * 0.5f + margin - w), dy = Mathf.Max(0f, room.HeightTiles * 0.5f + margin - h);
+            want.x = Mathf.Clamp(want.x, _roomAnchor.x - dx, _roomAnchor.x + dx);
+            want.y = Mathf.Clamp(want.y, _roomAnchor.y - dy, _roomAnchor.y + dy);
+            return want;
         }
 
         private void LateUpdate()
@@ -107,6 +120,7 @@ namespace CrucibleOfEchoes
                                   (DungeonGenerator.Instance != null && DungeonGenerator.Instance.IsPlayerInCorridor);
                 bool boss = !freeFollow && BossController.ActiveBosses.Count > 0; // 首领战镜头靠向房间中央，双方都看得见
                 target = freeFollow ? (p + aimOffset * 0.55f) : (boss ? Vector3.Lerp(p + aimOffset * 0.6f, _roomAnchor + Vector3.up * 0.7f, 0.66f) : Vector3.Lerp(p + aimOffset, _roomAnchor, 0.20f));
+                if (!freeFollow) target = Frame(target);
             }
 
             if (_focus.HasValue) target = _focus.Value;

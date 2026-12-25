@@ -728,7 +728,7 @@ namespace CrucibleOfEchoes
             Image win = CrucibleUIBuilder.CreateSlicedPanel("CodexWindow", modalDim, CrucibleUIBuilder.FrameObsidianGold,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1740f, 960f));
 
-            CrucibleUIBuilder.CreateText("Title", win.transform, "万象宝鉴  ·  全图鉴与实时沙盒试武画廊", 26, CrucibleUIBuilder.GoldBright,
+            CrucibleUIBuilder.CreateText("Title", win.transform, "万象宝鉴", 26, CrucibleUIBuilder.GoldBright,
                 TextAnchor.MiddleLeft, FontStyle.Bold,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -18f), new Vector2(680f, 38f), true);
 
@@ -768,7 +768,7 @@ namespace CrucibleOfEchoes
                 $"百器谱 ({WeaponCatalog.All.Count})",
                 $"饰品法器 ({RelicCatalog.All.Count})",
                 $"妄象孽物 ({MonsterAndBossCatalog.AllMonsters.Count})",
-                $"双王组合 ({MonsterAndBossCatalog.AllCombos.Count})"
+                $"双王 ({MonsterAndBossCatalog.AllCombos.Count})"
             };
             for (int t = 0; t < tabNames.Length; t++)
             {
@@ -919,7 +919,7 @@ namespace CrucibleOfEchoes
             }
             _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
             _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页  (共 {list.Count} 把)";
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 把)";
 
             int start = _codexPage * 12;
             for (int i = 0; i < 12; i++)
@@ -936,8 +936,8 @@ namespace CrucibleOfEchoes
                 card.IconB.gameObject.SetActive(false);
                 card.Title.text = $"#{w.Id:D3}  {w.NameCn}";
                 card.Title.color = PixelArtFactory.GetRarityColor(w.Rarity);
-                card.Meta.text = $"{LoreAndClassesDatabase.GetRarityNameCn(w.Rarity)} · {LoreAndClassesDatabase.GetFamilyNameCn(w.Family)}  |  伤:{w.BaseDamage}  速:{w.FireRate}/s  匣:{w.MagazineSize}";
-                card.Lore.text = w.LoreCn;
+                card.Meta.text = $"{LoreAndClassesDatabase.GetRarityNameCn(w.Rarity)} · {LoreAndClassesDatabase.GetFamilyNameCn(w.Family)}  |  伤:{w.BaseDamage * Difficulty.Damage:0.#}  速:{w.FireRate}/s  匣:{w.MagazineSize}";
+                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, w.LoreCn, 15, 13);
                 card.ActionBtnGo.SetActive(canEquip);
                 card.ActionBtnLabel.text = TestTag("装备试射");
                 card.PendingAction = () =>
@@ -960,7 +960,7 @@ namespace CrucibleOfEchoes
             }
             _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
             _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页  (共 {list.Count} 件)";
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 件)";
 
             int start = _codexPage * 12;
             for (int i = 0; i < 12; i++)
@@ -978,7 +978,7 @@ namespace CrucibleOfEchoes
                 card.Title.text = $"#{r.Id:D3}  {r.NameCn}";
                 card.Title.color = PixelArtFactory.GetRarityColor(r.Rarity);
                 card.Meta.text = $"{(r.IsActive ? "【主动充能法器】" : "【被动秘宝饰品】")}  ·  {LoreAndClassesDatabase.GetRarityNameCn(r.Rarity)}";
-                card.Lore.text = r.DescriptionCn;
+                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, r.DescriptionCn, 15, 13);
                 card.ActionBtnGo.SetActive(inRun);
                 card.ActionBtnLabel.text = TestTag("穿戴试用");
                 card.PendingAction = () =>
@@ -1002,7 +1002,7 @@ namespace CrucibleOfEchoes
             }
             _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
             _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页  (共 {list.Count} 种)";
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 种)";
 
             int start = _codexPage * 12;
             for (int i = 0; i < 12; i++)
@@ -1020,7 +1020,7 @@ namespace CrucibleOfEchoes
                 card.Title.text = $"#{m.Id:D3}  {m.NameCn}";
                 card.Title.color = Color.Lerp(m.EyeOrCoreColor, Color.white, 0.35f);
                 card.Meta.text = $"{LoreAndClassesDatabase.GetChamberNameCn(m.Chamber)}  |  生命:{m.MaxHp}  打法:{Habit[(int)m.Archetype]}";
-                card.Lore.text = m.LoreCn;
+                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, m.LoreCn, 18, 13);
                 card.ActionBtnGo.SetActive(false);
             }
         }
@@ -1035,7 +1035,7 @@ namespace CrucibleOfEchoes
             }
             _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
             _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页  (共 {list.Count} 组双王)";
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 对)";
 
             int start = _codexPage * 12;
             for (int i = 0; i < 12; i++)
@@ -1056,10 +1056,10 @@ namespace CrucibleOfEchoes
                 card.IconB.gameObject.SetActive(true);
                 card.IconB.sprite = BossRig.Face(bB.Id);
 
-                card.Title.text = $"{c.ComboId}  {c.ComboTitleCn}";
+                card.Title.text = $"#{int.Parse(c.ComboId.Substring(4)):D3}  {c.ComboTitleCn}";
                 card.Title.color = CrucibleUIBuilder.GoldBright;
                 card.Meta.text = $"{c.ComboSubtitleCn}  ▸  觉醒：{c.FusionEnrageTitleCn}";
-                card.Lore.text = c.DescriptionCn;
+                card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, c.DescriptionCn, 15, 13);
                 card.ActionBtnGo.SetActive(inRun);
                 card.ActionBtnLabel.text = TestTag("召唤挑战");
                 card.PendingAction = () =>

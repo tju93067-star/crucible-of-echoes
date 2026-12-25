@@ -55,10 +55,10 @@ namespace CrucibleOfEchoes
             {
                 Secret = "「我给司炉长弹过最后一曲。曲子一停，十二座炉同时落锁，后来我才知道，那是封炉的信号。\n弦是我自己扯断的。这一次，曲子怎么收尾，由我来定。」",
                 ClassId = 2, Role = "暴击乐手", Tagline = "自断琴弦的首席琵琶手，只奏杀伐之音。",
-                PairingTip = "短笛的音符弹墙清杂兵，节拍器每第四发是重击。把绝响留给那一拍。",
+                PairingTip = "节拍器每第四发是重击，还会在墙上弹一次。把绝响留给那一拍。",
                 Skill = HeroSkillKind.BreakerCadenza, SkillName = "破阵绝响", SkillCooldown = 13f,
                 SkillDesc = "震碎身边的敌弹并重创敌人，随后 4 秒内每一发都必定暴击。",
-                SpecialtyName = "余音绕梁", SpecialtyDesc = "所有子弹额外弹墙 1 次，清誉度 +2（法器充能更快）。",
+                SpecialtyName = "余音绕梁", SpecialtyDesc = "踩在拍子上的第四发会弹墙 1 次，清誉度 +2（法器充能更快）。",
                 Firepower = 5, Survival = 2, Mobility = 4, Control = 2, Theme = new Color(0.95f, 0.36f, 0.48f)
             },
             new HeroKit

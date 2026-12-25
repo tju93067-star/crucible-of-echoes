@@ -49,6 +49,8 @@ namespace CrucibleOfEchoes
         public int RunKills;
         /// <summary>这一趟依次走过的楼层、打倒的首领（Stop 是第几层）和挣到的星烬，收场页要用。</summary>
         public readonly List<ChamberId> RunRoute = new List<ChamberId>();
+        /// <summary>这一局已经登场过的首领，不会再来第二次。</summary>
+        public readonly HashSet<int> BossesMet = new HashSet<int>();
         public readonly List<(int Stop, int Id)> RunBosses = new List<(int Stop, int Id)>();
         public int RunCinders;
         /// <summary>这一局在图鉴里试过枪、开过无敌：照常玩，但不给星烬，也不算凯旋。</summary>
@@ -203,6 +205,7 @@ namespace CrucibleOfEchoes
             RunRoute.Clear();
             RunRoute.Add(entryChamber);
             RunBosses.Clear();
+            BossesMet.Clear();
             CameraRig2D.Instance?.Focus(null);
             RunElapsedSeconds = 0f;
             IsPaused = false;
@@ -363,6 +366,7 @@ namespace CrucibleOfEchoes
         public void AddSoulCinders(int amount)
         {
             if (TestRun && State != AppScreenState.TitleSanctuary) return;
+            if (State != AppScreenState.TitleSanctuary && amount > 0) amount = Mathf.CeilToInt(amount * Difficulty.Reward);
             SaveData.SoulCinders += amount;
             if (State != AppScreenState.TitleSanctuary) RunCinders += amount;
             VfxManager.Instance?.SpawnFloatingText(

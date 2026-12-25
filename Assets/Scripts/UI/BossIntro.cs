@@ -149,7 +149,7 @@ namespace CrucibleOfEchoes
 
             Talk("", "");
             CameraRig2D.Instance?.Focus(null);
-            if (!_skip && ScreenText.On) // 组合名的大字牌只在显示文字时出
+            if (!_skip && combo != null && ScreenText.On) // 组合名的大字牌只在显示文字时出
             {
                 _comboName.text = combo.ComboTitleCn;
                 _comboName.fontSize = Mathf.Min(112, 1240 / Mathf.Max(1, combo.ComboTitleCn.Length));

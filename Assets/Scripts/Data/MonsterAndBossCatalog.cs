@@ -53,14 +53,32 @@ namespace CrucibleOfEchoes
             return _comboLookup.TryGetValue(key, out var c) ? c : _combos[0];
         }
 
-        public static BossComboDefinition RollComboForChamber(ChamberId chamber, System.Random rng = null)
+        /// <summary>
+        /// 这一层由谁守着。领头的一定是住在本层的首领；搭档先找同住一层的，再找上一条没走的岔路里的。
+        /// 都没有就单独出场（partner 为 -1）。登场过的不再来。
+        /// </summary>
+        public static (int lead, int partner) BossesFor(ChamberId chamber, ICollection<int> met, ICollection<ChamberId> route)
         {
             EnsureInitialized();
-            // 根据当前楼层挑选具有生态关联的首领A，并搭配任意另一名首领B形成双王组合战！
-            int primaryBoss = (int)chamber % _bosses.Count;
-            int partnerOffset = 1 + (rng != null ? rng.Next(_bosses.Count - 1) : Random.Range(0, _bosses.Count - 1));
-            int secondaryBoss = (primaryBoss + partnerOffset) % _bosses.Count;
-            return GetCombo(primaryBoss, secondaryBoss);
+            int lead = -1, partner = -1;
+            foreach (BossDefinition b in _bosses)
+            {
+                if (b.NativeChamber != chamber || met.Contains(b.Id)) continue;
+                if (lead < 0) lead = b.Id;
+                else if (partner < 0) partner = b.Id;
+            }
+            ChamberId skipped = chamber - 1;
+            bool detour = (int)chamber > 0 && DungeonGenerator.HasSecretSubChamberAfter(chamber - 2 >= 0 ? chamber - 2 : 0) && !route.Contains(skipped);
+            if (partner < 0 && detour)
+                foreach (BossDefinition b in _bosses)
+                    if (b.NativeChamber == skipped && b.Id != lead && !met.Contains(b.Id)) { partner = b.Id; break; }
+            if (lead < 0) { lead = partner; partner = -1; }
+            if (lead < 0) // 正常走不到这里：全都打过了
+            {
+                lead = Random.Range(0, _bosses.Count);
+                partner = -1;
+            }
+            return (lead, partner);
         }
 
         private static void EnsureInitialized()
@@ -179,7 +197,7 @@ namespace CrucibleOfEchoes
                         BodyColor = bodyCol,
                         EyeOrCoreColor = eyeCol,
                         SpriteShapeType = (m + c) % 8,
-                        LoreCn = $"栖息于【{LoreAndClassesDatabase.GetChamberNameCn(chamber)}】的妄象孽物，以【{arch}】战法猎杀潜入回廊的拾烬者。"
+                        LoreCn = MonsterLore.Of(id)
                     };
 
                     _monsters.Add(def);
@@ -235,29 +253,19 @@ namespace CrucibleOfEchoes
             // 每组拥有专属称号、联携合击技(ComboMechanicKey)与「先斩其一后存活者吞噬余魂」的二阶段狂暴形态！
             string[] comboMechanics =
             {
-                "tether_beam",      // 双王之间拉出旋转切割电弧/火链连接线
-                "crossfire_nova",   // 双王同步向场地中心与四周交替释放交叉螺旋弹幕海
-                "gravity_vortex",   // 一王制造向心黑洞牵引，另一王朝黑洞倾泻高爆集束弹
-                "mirror_dash",      // 双王对角线同步高速冲锋，留下X形烈焰/寒霜封锁墙
-                "harmonic_echo",    // 双王弹幕彼此碰撞时分裂出双色共鸣追踪子弹
-                "summon_ritual"     // 双王周期共鸣护盾并召唤精英眷属助战
+                "tether_beam",      // 两人之间连着一道会切人的光
+                "crossfire_nova",   // 同时放出交叉的弹幕
+                "gravity_vortex",   // 把主角往场地中间拽，同时开火
+                "mirror_dash",      // 闪到场地对面再开火
+                "harmonic_echo",    // 两人正中间炸开一圈子弹
+                "summon_ritual"     // 隔一阵叫来两个手下
             };
 
-            Dictionary<string, (string title, string sub, string mech, string enrage, string desc)> famousCombos =
-                new Dictionary<string, (string, string, string, string, string)>
+            // 这六对不按顺序排，单独指定联手的招式
+            var special = new Dictionary<string, string>
             {
-                ["0_1"] = ("冰火同炉·极温双煞", "赤铁巨匠 × 霜咏歌伶", "crossfire_nova", "极温日珥·赫菲凛音融合态",
-                    "熔岩火环与极寒冰刃在战场交织蒸腾；先倒下者的炉芯将被另一人吞噬，化作冰火双螺旋狂暴终章！"),
-                ["2_3"] = ("琴书双绝·墨律杀阵", "狂草书圣 × 钟楼大指挥", "harmonic_echo", "绝响狂草·音墨合一",
-                    "玄墨子泼墨成谱，维奥挥棒奏杀，音符沿墨迹分裂折射；残存者将执掌声墨双重风暴！"),
-                ["4_5"] = ("星磁双子·南北极暴", "北极雷枢 × 南极星轨", "tether_beam", "超新星磁暴·太一机神",
-                    "双子首领之间始终连着一道致命超导磁暴切割束，随两人走位横扫整座星台！"),
-                ["6_7"] = ("菌厨盛宴·毒膳双王", "万菌主教 × 暴食铁厨", "gravity_vortex", "饕餮菌皇·万毒盛宴",
-                    "饕叔架起漩涡汤鼎牵引全场，孢皇向鼎内播撒剧毒爆裂菌群！"),
-                ["8_9"] = ("盗圣与判官·血金死斗", "黄金鼠王 × 绯碑修罗", "mirror_dash", "血金修罗·劫火审判",
-                    "鼠王机甲与血碑审判长展开眼花缭乱的X形交叉突袭与金币血刃齐射！"),
-                ["10_11"] = ("时空创世·终焉双神", "悖论钟王 × 万象炉心", "tether_beam", "因果归零·太初母炉神",
-                    "时间停滞波与创世八系弹幕同台降临，万象熔炉最高难度的终极试炼！")
+                ["0_1"] = "crossfire_nova", ["2_3"] = "harmonic_echo", ["4_5"] = "tether_beam",
+                ["6_7"] = "gravity_vortex", ["8_9"] = "mirror_dash", ["10_11"] = "tether_beam"
             };
 
             int idx = 0;
@@ -267,48 +275,18 @@ namespace CrucibleOfEchoes
                 {
                     idx++;
                     string pairKey = $"{i}_{j}";
-                    BossDefinition bA = _bosses[i];
-                    BossDefinition bB = _bosses[j];
-
-                    BossComboDefinition combo;
-                    if (famousCombos.TryGetValue(pairKey, out var sp))
+                    var lore = ComboLore.Of(i, j);
+                    BossComboDefinition combo = new BossComboDefinition
                     {
-                        combo = new BossComboDefinition
-                        {
-                            ComboId = $"CMB_{idx:D2}",
-                            BossAId = i,
-                            BossBId = j,
-                            ComboTitleCn = sp.title,
-                            ComboSubtitleCn = sp.sub,
-                            ComboMechanicKey = sp.mech,
-                            FusionEnrageTitleCn = sp.enrage,
-                            DescriptionCn = sp.desc
-                        };
-                    }
-                    else
-                    {
-                        string mech = comboMechanics[(i + j) % comboMechanics.Length];
-                        string mechCn = mech switch
-                        {
-                            "tether_beam" => "双王磁火锁链切割",
-                            "crossfire_nova" => "双色交叉螺旋弹幕海",
-                            "gravity_vortex" => "引力聚拢集束轰炸",
-                            "mirror_dash" => "对角幻影封锁冲锋",
-                            "harmonic_echo" => "双器碰撞分裂共鸣",
-                            _ => "双王护盾唤灵仪式"
-                        };
-                        combo = new BossComboDefinition
-                        {
-                            ComboId = $"CMB_{idx:D2}",
-                            BossAId = i,
-                            BossBId = j,
-                            ComboTitleCn = $"裂界双王·{bA.NameCn.Substring(0, Mathf.Min(2, bA.NameCn.Length))}×{bB.NameCn.Substring(0, Mathf.Min(2, bB.NameCn.Length))}盟约",
-                            ComboSubtitleCn = $"{bA.TitleCn} & {bB.TitleCn}",
-                            ComboMechanicKey = mech,
-                            FusionEnrageTitleCn = $"噬魂暴走·{bA.NameCn[0]}{bB.NameCn[0]}极态",
-                            DescriptionCn = $"【{bA.NameCn}】与【{bB.NameCn}】联袂镇守炉心，施展联携绝技「{mechCn}」；击败其一后，存活首领将吞噬伙伴核心进入二阶段全屏狂暴！"
-                        };
-                    }
+                        ComboId = $"CMB_{idx:D2}",
+                        BossAId = i,
+                        BossBId = j,
+                        ComboTitleCn = lore.title,
+                        ComboSubtitleCn = lore.sub,
+                        ComboMechanicKey = special.TryGetValue(pairKey, out string own) ? own : comboMechanics[(i + j) % comboMechanics.Length],
+                        FusionEnrageTitleCn = lore.enrage,
+                        DescriptionCn = lore.desc
+                    };
 
                     _combos.Add(combo);
                     _comboLookup[pairKey] = combo;

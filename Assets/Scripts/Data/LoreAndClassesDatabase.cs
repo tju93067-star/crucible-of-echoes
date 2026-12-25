@@ -51,7 +51,7 @@ namespace CrucibleOfEchoes
                 MoveSpeedMult = 1.08f, EchoCooldownMult = 0.95f,
                 CloakColor = new Color(0.88f, 0.68f, 0.18f), ScarfColor = new Color(0.98f, 0.32f, 0.45f),
                 StartsUnlocked = true, UnlockSoulCinderCost = 0,
-                PassiveTraitCn = "【余音绕梁】所有弹幕获得+1次墙壁反弹，清誉度+2（房间掉落率显著提高）。",
+                PassiveTraitCn = "【余音绕梁】每四发里踩在拍子上的那一发会在墙上弹一次，清誉度+2（房间掉落率显著提高）。",
                 BackstoryCn = "共鸣钟楼的首席琵琶手，拒绝演奏司炉长的催眠圣歌而自断琴弦，以杀伐之音破除妄念。"
             },
             new DiverClassDefinition

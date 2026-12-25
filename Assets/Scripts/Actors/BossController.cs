@@ -34,7 +34,7 @@ namespace CrucibleOfEchoes
         private float _repositionTimer;
         private float _ultTimer;
 
-        public static void SpawnBossCombination(BossComboDefinition combo, RoomController room, int chamberDepth, bool triadFinale = false)
+        public static void SpawnBossCombination(BossComboDefinition combo, RoomController room, int chamberDepth)
         {
             BossDefinition defA = MonsterAndBossCatalog.GetBoss(combo.BossAId);
             BossDefinition defB = MonsterAndBossCatalog.GetBoss(combo.BossBId);
@@ -45,12 +45,6 @@ namespace CrucibleOfEchoes
             bA.PartnerBoss = bB;
             bB.PartnerBoss = bA;
 
-            // 终焉第10层母炉核：额外降临无铭母炉心构成震撼三王同台终局战！
-            if (triadFinale && combo.BossAId != 11 && combo.BossBId != 11)
-            {
-                BossDefinition defC = MonsterAndBossCatalog.GetBoss(11);
-                CreateSingleBoss(defC, combo, room, center + new Vector3(0f, 3.0f, 0f), chamberDepth, false);
-            }
             BossIntro.Play(combo);
 
             if (ProceduralAudioManager.Instance != null)
@@ -58,6 +52,19 @@ namespace CrucibleOfEchoes
                 ProceduralAudioManager.Instance.PlaySfx("boss_roar", 0.9f);
             }
         }
+
+        /// <summary>单独出场：血更厚，剩一半血时自己发怒。</summary>
+        public static void SpawnAlone(BossDefinition def, RoomController room, int depth)
+        {
+            BossController b = CreateSingleBoss(def, null, room, room.WorldCenter + new Vector3(0f, 2.2f, 0f), depth, true);
+            b._alone = true;
+            b.MaxHp = b.CurrentHp = Mathf.Round(b.MaxHp * 1.55f);
+            b._ultTimer = 5f;
+            BossIntro.Play(null);
+            ProceduralAudioManager.Instance?.PlaySfx("boss_roar", 0.9f);
+        }
+
+        private bool _alone;
 
         private static BossController CreateSingleBoss(BossDefinition def, BossComboDefinition combo, RoomController room, Vector3 pos, int depth, bool isPrimaryLeader)
         {
@@ -81,7 +88,7 @@ namespace CrucibleOfEchoes
             _rig = BossRig.Attach(transform, def, SortingOrders.ActorBase + 3);
             _bubble = SpeechBubble.Create(transform, 2.0f, SortingOrders.Projectile - 5);
 
-            if (isLeader && combo.ComboMechanicKey == "tether_beam")
+            if (isLeader && combo != null && combo.ComboMechanicKey == "tether_beam")
             {
                 _tetherLine = gameObject.AddComponent<LineRenderer>();
                 _tetherLine.useWorldSpace = true;
@@ -108,8 +115,8 @@ namespace CrucibleOfEchoes
         {
             if (IsDead || IsEnragedFusion) return;
             IsEnragedFusion = true;
-            float heal = MaxHp * 0.28f;
-            MaxHp *= 1.25f;
+            float heal = _alone ? 0f : MaxHp * 0.28f;
+            if (!_alone) MaxHp *= 1.25f;
             CurrentHp = Mathf.Min(MaxHp, CurrentHp + heal);
             _rig.GoRage();
             Say(BossStories.Find(Definition.Id)?.Rage, 1.6f);
@@ -118,7 +125,7 @@ namespace CrucibleOfEchoes
             if (VfxManager.Instance != null)
             {
                 VfxManager.Instance.SpawnShockwave(transform.position, 0.4f, 5.5f, new Color(1f, 0.3f, 0.4f), 0.45f, 0.22f);
-                GameHUD.Instance?.ShowBanner($"吞噬觉醒 · {ActiveCombo.FusionEnrageTitleCn}", new Color(1f, 0.8f, 0.25f));
+                GameHUD.Instance?.ShowBanner(ActiveCombo != null ? $"吞噬觉醒 · {ActiveCombo.FusionEnrageTitleCn}" : $"{Definition.NameCn} 发怒了", new Color(1f, 0.8f, 0.25f));
             }
             if (ProceduralAudioManager.Instance != null)
                 ProceduralAudioManager.Instance.PlaySfx("boss_roar", 1f, 0.88f);
@@ -189,6 +196,8 @@ namespace CrucibleOfEchoes
                 _rig.Release(((Vector2)(player.transform.position - transform.position)).normalized);
                 _patternTimer = IsEnragedFusion ? 1.05f : 1.45f;
             }
+
+            if (_alone && !IsEnragedFusion && CurrentHp < MaxHp * 0.5f) AbsorbFallenPartner(null);
 
             // 双王同步合击技
             if (PartnerBoss != null && !PartnerBoss.IsDead && !BossUltimate.Running)
@@ -333,15 +342,48 @@ namespace CrucibleOfEchoes
                     }
                     break;
 
-                default: // crossfire_nova & summon_ritual
+                case "summon_ritual":
+                    if (!CallHelpers()) ExecuteBossPattern(2, playerPos);
+                    break;
+
+                default: // crossfire_nova
                     ExecuteBossPattern(2, playerPos);
                     break;
             }
         }
 
+        /// <summary>叫来两个手下，场上已经有人帮忙时不再叫。</summary>
+        private bool CallHelpers()
+        {
+            if (ArenaRoom == null || EnemyController.ActiveEnemies.Count > 0) return false;
+            var pool = new List<MonsterDefinition>();
+            foreach (MonsterDefinition m in MonsterAndBossCatalog.AllMonsters)
+                if (m.Chamber == Definition.NativeChamber && (m.Archetype == MonsterArchetype.Skirmisher || m.Archetype == MonsterArchetype.BerserkerCharger || m.Archetype == MonsterArchetype.VolatileKamikaze))
+                    pool.Add(m);
+            if (pool.Count == 0) return false;
+            int came = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                Vector2 at = (Vector2)transform.position + new Vector2(i == 0 ? -1.9f : 1.9f, -0.5f);
+                if (ArenaRoom.IsMonsterBlockedAtWorld(at)) continue;
+                EnemyController.Spawn(pool[Random.Range(0, pool.Count)], at, ArenaRoom, false, true);
+                VfxManager.Instance?.SpawnShockwave(at, 0.2f, 1.4f, Definition.SecondaryColor, 0.3f);
+                came++;
+            }
+            return came > 0;
+        }
+
+        /// <summary>首领都倒下后，手下也跟着散掉。</summary>
+        private static void DismissHelpers()
+        {
+            foreach (EnemyController e in EnemyController.ActiveEnemies.ToArray())
+                if (e != null && !e.IsDead) e.ApplyHit(99999f, Vector2.up, 0f, PayloadEffect.None, PayloadEffect.None, false);
+        }
+
         public void ApplyHit(float damage, PayloadEffect payload, bool crit)
         {
             if (IsDead) return;
+            damage *= Difficulty.Damage;
             if (payload == PayloadEffect.IgniteBurn) _burnTimer = 3f;
             if (payload == PayloadEffect.FrostChill) _chillTimer = 2.5f;
 
@@ -410,6 +452,7 @@ namespace CrucibleOfEchoes
             // 若全场所有Boss均已击败，通知Boss房结算无伤勋章、宝箱与下一层传送阵！
             if (ActiveBosses.Count == 0)
             {
+                DismissHelpers();
                 if (ArenaRoom != null)
                     ArenaRoom.NotifyBossEncounterCleared();
             }

@@ -28,8 +28,8 @@ namespace CrucibleOfEchoes
         public bool IsPlayerInCorridor { get; private set; }
 
         private Transform _dungeonRoot;
-        private const int CellStrideX = 25;
-        private const int CellStrideY = 19;
+        private const int CellStrideX = 31;
+        private const int CellStrideY = 23;
 
         private static readonly Vector2Int[] DirOffsets =
         {
@@ -94,8 +94,6 @@ namespace CrucibleOfEchoes
                 }
             }
             Rooms[bossCoord].Type = RoomType.BossCrucible;
-            Rooms[bossCoord].WidthTiles = 21;
-            Rooms[bossCoord].HeightTiles = 15;
 
             List<Vector2Int> candidates = new List<Vector2Int>();
             foreach (var c in coords)
@@ -133,6 +131,18 @@ namespace CrucibleOfEchoes
                         r.Neighbors[d] = neighbor;
                     }
                 }
+            }
+
+            // 打架的房间最宽敞，逛的房间紧凑一点
+            foreach (RoomController r in Rooms.Values)
+            {
+                (r.WidthTiles, r.HeightTiles) = r.Type switch
+                {
+                    RoomType.BossCrucible => (27, 19),
+                    RoomType.Combat or RoomType.EliteArena => (25, 17),
+                    RoomType.SecretRoom => (19, 13),
+                    _ => (21, 15)
+                };
             }
 
             // 1. 生成所有房间2D瓦片与陈设

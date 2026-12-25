@@ -41,7 +41,7 @@ namespace CrucibleOfEchoes
 
         public void Hit(Vector2 dir, float strength)
         {
-            _white = 0.065f;
+            if (_white < -0.10f) _white = 0.055f; // 隔一会儿才闪一次，连射时也看得清造型
             strength = Mathf.Min(strength, 2.2f) / _weight;
             _squash.V = Mathf.Clamp(_squash.V - 5.5f * strength, -11f, 11f);
             _shoveX.V += dir.x * 5.5f * strength;

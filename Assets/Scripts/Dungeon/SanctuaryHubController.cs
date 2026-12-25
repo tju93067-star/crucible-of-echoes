@@ -85,6 +85,7 @@ namespace CrucibleOfEchoes
         private float _animTimer;
         private int _animFrame;
         private bool _stairTransitionTriggered;
+        private bool _asking; // 正在问难度
 
         // 剧情推进进度标记
         private static List<string> StoryFlags => GameManager.Instance.SaveData.StoryFlags;
@@ -106,6 +107,7 @@ namespace CrucibleOfEchoes
         {
             ClearHub();
             _stairTransitionTriggered = false;
+            _asking = false;
 
             _hubRoot = new GameObject("SanctuaryCitadel_TheBreach").transform;
             _hubRoot.SetParent(transform);
@@ -497,12 +499,18 @@ namespace CrucibleOfEchoes
                 return;
             }
 
+            // 问难度时按 Esc 走开了：离开台阶再回来，铁叔会重新问
+            if (_asking && !GameHUD.Instance.IsDialogueOpen && pPos.y < 8.4f)
+            {
+                _asking = false;
+                _stairTransitionTriggered = false;
+            }
+
             // ★ 核心场景切换触发1：直接走上北侧【深渊巨阶】即刻触发转场潜入第1层地牢！
             if (!_stairTransitionTriggered && !GameHUD.Instance.IsDialogueOpen &&
                 Mathf.Abs(pPos.x) <= 2.4f && pPos.y >= 9.35f)
             {
-                _stairTransitionTriggered = true;
-                GameManager.Instance.TriggerHubToDungeonTransition(ChamberId.AshenFoundry);
+                Descend(ChamberId.AshenFoundry);
                 return;
             }
 
@@ -510,14 +518,43 @@ namespace CrucibleOfEchoes
             if (!_stairTransitionTriggered && !GameHUD.Instance.IsDialogueOpen &&
                 Vector2.Distance(pPos, new Vector2(7.6f, 9.8f)) <= 1.05f)
             {
-                _stairTransitionTriggered = true;
-                GameManager.Instance.TriggerHubToDungeonTransition(SelectedElevatorChamber);
+                Descend(SelectedElevatorChamber);
             }
+        }
+
+        /// <summary>第一次下去之前先挑难度，以后直接走；想换随时去设置里换。</summary>
+        private void Descend(ChamberId to)
+        {
+            _stairTransitionTriggered = true;
+            if (Difficulty.Chosen) { GameManager.Instance.TriggerHubToDungeonTransition(to); return; }
+            _asking = true;
+            var choices = new List<DialogueChoiceOption>();
+            string[] hint = { "随便逛逛（轻松）", "按规矩来（标准）", "别留手（噩梦）" };
+            Color[] tint = { CrucibleUIBuilder.SlateTrim, CrucibleUIBuilder.EmberFill, new Color(0.45f, 0.12f, 0.20f) };
+            foreach (int i in new[] { Difficulty.Normal, Difficulty.Easy, Difficulty.Hard })
+            {
+                int level = i;
+                choices.Add(new DialogueChoiceOption
+                {
+                    Label = hint[level],
+                    ButtonTint = tint[level],
+                    OnSelect = () =>
+                    {
+                        _asking = false;
+                        Difficulty.Level = level;
+                        GameHUD.Instance.CloseDialogue();
+                        GameManager.Instance.TriggerHubToDungeonTransition(to);
+                    }
+                });
+            }
+            GameHUD.Instance.OpenRpgDialogue("迷途老兵 · 铁叔", "初代拾烬远征队长", PixelArtFactory.GetHubNpcSprite("veteran", 0),
+                "「头一回下去？先跟我说一声，你想怎么打。以后改主意了，去设置里换。」", choices, "npc_veteran");
         }
 
         public bool CheckTrainingDummyHit(Vector2 bulletPos, float bulletRadius, float damage, bool isCrit, Vector2 dir = default)
         {
             if (!IsHubActive) return false;
+            damage *= Difficulty.Damage;
             for (int i = 0; i < _dummies.Count; i++)
             {
                 var d = _dummies[i];

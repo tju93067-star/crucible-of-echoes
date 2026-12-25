@@ -15,7 +15,7 @@ namespace CrucibleOfEchoes
         public static float BossHp(int depth) => depth == 0 ? 4.2f : 7.4f * (0.72f + depth * 0.33f);
 
         /// <summary>每波怪物数量。</summary>
-        public static int WaveSize(ChamberId ch) => Mathf.Clamp(4 + (int)ch / 2 + Random.Range(0, 3), 4, 9);
+        public static int WaveSize(ChamberId ch) => Mathf.Clamp(4 + (int)ch / 2 + Random.Range(0, 3), 4, 9) + Difficulty.ExtraFoes;
 
         public static int Waves(bool elite)
         {
@@ -25,9 +25,12 @@ namespace CrucibleOfEchoes
         }
 
         /// <summary>清房后掉红心的机会：伤得越重、越久没捡到，机会越大。</summary>
-        public static float HeartChance(int hp, int max, int dry) => hp >= max ? 0f : Mathf.Clamp01(0.10f + (1f - hp / (float)Mathf.Max(1, max)) * 0.45f + dry * 0.14f);
+        public static float HeartChance(int hp, int max, int dry) => hp >= max ? 0f : Difficulty.Hearts * Mathf.Clamp01(0.10f + (1f - hp / (float)Mathf.Max(1, max)) * 0.45f + dry * 0.14f);
+
+        /// <summary>子弹、小怪和地牢里的主角画多大，1 是最早那一版。判定跟着一起缩。首领不缩。</summary>
+        public const float ShotSize = 0.78f, FoeShotSize = 0.80f, MobSize = 0.86f, HeroSize = 0.86f;
 
         /// <summary>备弹倍率：怪更结实，弹药跟着多带。</summary>
-        public const float Ammo = 2f;
+        public static float Ammo => 2f * Difficulty.Ammo;
     }
 }

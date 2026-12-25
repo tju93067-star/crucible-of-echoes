@@ -36,6 +36,10 @@ namespace CrucibleOfEchoes
         }
 
         private bool[,] _solidGrid;
+        private bool[,] _holes;
+        private char[,] _plan;   // 房型；空就是整块长方形
+        private int[,] _walk;    // 离目标还有几步，给怪绕路用
+        private Vector2Int _walkTo = new Vector2Int(-1, -1);
         private Vector2 _originBottomLeft;
         private readonly List<GateDrop> _doorBarriers = new List<GateDrop>();
         private readonly List<GameObject> _secretWallBlocks = new List<GameObject>();
@@ -51,6 +55,9 @@ namespace CrucibleOfEchoes
         /// <summary>这间房里的楼层机关，没有就是空。</summary>
         public FloorRule Rule { get; private set; }
 
+        /// <summary>这间房用的房型。</summary>
+        public string PlanName { get; private set; } = "";
+
         public Vector2 OriginBottomLeft => _originBottomLeft;
         public Vector3 WorldCenter => new Vector3(
             _originBottomLeft.x + WidthTiles * 0.5f,
@@ -62,6 +69,15 @@ namespace CrucibleOfEchoes
             _originBottomLeft = originBottomLeft;
             Chamber = chamber;
             _solidGrid = new bool[WidthTiles, HeightTiles];
+            _holes = new bool[WidthTiles, HeightTiles];
+            if (Type != RoomType.BossCrucible && Type != RoomType.ShopEmporium && Type != RoomType.SecretRoom)
+            {
+                bool fight = Type == RoomType.Combat || Type == RoomType.EliteArena;
+                if (fight && (ForceRule || Random.value < 0.82f)) Rule = FloorRule.Build(this, _solidGrid);
+                _plan = RoomPlan.Pick(Type, chamber, Rule, originBottomLeft + Vector2.one, WidthTiles - 2, HeightTiles - 2, out string plan);
+                PlanName = plan;
+                if (Rule != null) Rule.Trim(at => IsOpen(Mathf.FloorToInt(at.x - originBottomLeft.x), Mathf.FloorToInt(at.y - originBottomLeft.y)));
+            }
 
             Transform tileRoot = new GameObject("Tiles").transform;
             tileRoot.SetParent(transform);
@@ -73,18 +89,19 @@ namespace CrucibleOfEchoes
                     bool border = (x == 0 || x == WidthTiles - 1 || y == 0 || y == HeightTiles - 1);
                     bool doorGap = IsDoorOpeningTile(x, y, out int doorDir);
 
-                    if (border && !doorGap)
+                    if (!IsOpen(x, y))
                     {
                         _solidGrid[x, y] = true;
-                        bool wallBelow = (x == 0 || x == WidthTiles - 1) && y > 0 && !IsDoorOpeningTile(x, y - 1, out _);
+                        if (!IsWallCell(x, y)) continue;
+                        bool wallBelow = IsWallCell(x, y - 1);
                         SpawnTile(tileRoot, x, y, wallBelow ? 2 : 1);
                         if (!wallBelow && x % 4 == 2) RoomDecor.Lamp(tileRoot, Chamber, _originBottomLeft + new Vector2(x + 0.5f, y + 0.5f));
                     }
                     else
                     {
-                        _solidGrid[x, y] = false;
+                        if (CellAt(x, y) == 'o') { _holes[x, y] = true; continue; }
                         SpawnTile(tileRoot, x, y, 0);
-                        if (y == HeightTiles - 2) SpawnWallShade(tileRoot, x, y);
+                        if (!border && IsWallCell(x, y + 1)) SpawnWallShade(tileRoot, x, y);
 
                         if (border && doorGap && doorDir >= 0 && IsSecretConnection[doorDir])
                         {
@@ -97,7 +114,7 @@ namespace CrucibleOfEchoes
             }
 
             RoomDecor.Dress(this, tileRoot, _solidGrid);
-            Abyss.AddLedge(tileRoot, new Rect(_originBottomLeft, new Vector2(WidthTiles, HeightTiles)), chamber);
+            Pit.Dress(this, tileRoot);
 
             if (Type == RoomType.Combat || Type == RoomType.EliteArena)
             {
@@ -149,6 +166,7 @@ namespace CrucibleOfEchoes
                 _props.Add(InteractableProp.CreateSupply(this, WorldCenter + new Vector3(0f, -1.2f, 0f), SupplySubType.ArmorPlate));
                 gameObject.SetActive(false);
             }
+            if (Type == RoomType.TreasureChest || Type == RoomType.MysteryShrine || Type == RoomType.ForgeAnvil || Type == RoomType.StartSanctuary) SpawnCornerPots();
         }
 
         private void SpawnRug(string key, Vector3 pos)
@@ -224,43 +242,49 @@ namespace CrucibleOfEchoes
                 if (_props[i] != null) _props[i].MultiplyShopPrice(factor);
         }
 
+        /// <summary>逛的房间四角各堆两三个罐子，不显得空。</summary>
+        private void SpawnCornerPots()
+        {
+            float hw = WidthTiles * 0.5f - 2.6f, hh = HeightTiles * 0.5f - 2.8f;
+            for (int i = 0; i < 4; i++)
+            {
+                if (Random.value < 0.25f) continue;
+                var at = new Vector3((i & 1) == 0 ? -hw : hw, i < 2 ? hh - 0.6f : -hh, 0f);
+                for (int n = Random.Range(2, 4); n > 0; n--)
+                {
+                    Vector3 p = WorldCenter + at + new Vector3(Random.Range(-1.3f, 1.3f), Random.Range(-0.9f, 0.9f), 0f);
+                    if (IsClearSpot(p, 0.95f)) SpawnDestructible(p, false);
+                }
+            }
+        }
+
         /// <summary>测试用：每间战斗房都放机关。</summary>
         public static bool ForceRule;
 
         private void BuildInteriorPillarsAndProps(Transform tileRoot)
         {
-            int cx = WidthTiles / 2, cy = HeightTiles / 2;
-            if (ForceRule || Random.value < 0.82f) Rule = FloorRule.Build(this, _solidGrid);
-            foreach (Vector2Int c in PillarLayouts[Random.Range(0, PillarLayouts.Length)])
-            {
-                if (Rule != null && Rule.Occupies(_originBottomLeft + new Vector2(cx + c.x + 0.5f, cy + c.y + 0.5f), 0.45f)) continue;
-                _solidGrid[cx + c.x, cy + c.y] = true;
-                SpawnPillar(tileRoot, cx + c.x, cy + c.y);
-            }
+            for (int x = 1; x < WidthTiles - 1; x++)
+                for (int y = 1; y < HeightTiles - 1; y++)
+                {
+                    if (CellAt(x, y) != '#' || _solidGrid[x, y]) continue;
+                    if (Rule != null && Rule.Occupies(_originBottomLeft + new Vector2(x + 0.5f, y + 0.5f), 0.45f)) continue;
+                    _solidGrid[x, y] = true;
+                    SpawnPillar(tileRoot, x, y);
+                }
 
-            TryTable(new Vector3(-2.3f, -1.5f, 0f));
-            if (Random.value < 0.65f) TryTable(new Vector3(2.3f, 1.5f, 0f));
+            TryTable(new Vector3(-3.4f, -2.2f, 0f));
+            if (Random.value < 0.65f) TryTable(new Vector3(3.4f, 2.2f, 0f));
 
             int placed = 0;
-            for (int tries = 0; tries < 60 && placed < 5; tries++)
+            float hw = WidthTiles * 0.5f - 3.1f, hh = HeightTiles * 0.5f - 2.9f;
+            for (int tries = 0; tries < 80 && placed < 8; tries++)
             {
-                Vector3 at = WorldCenter + new Vector3(Random.Range(-6.4f, 6.4f), Random.Range(-3.8f, 3.4f), 0f);
+                Vector3 at = WorldCenter + new Vector3(Random.Range(-hw, hw), Random.Range(-hh, hh - 0.4f), 0f);
                 if (!IsClearSpot(at, 1.7f)) continue;
-                SpawnDestructible(at, placed == 0);
+                SpawnDestructible(at, placed == 0 || placed == 5);
                 placed++;
             }
         }
-
-        /// <summary>柱子的六种摆法，坐标从房间正中算起；门口三格都留空。</summary>
-        private static readonly Vector2Int[][] PillarLayouts =
-        {
-            new Vector2Int[0],
-            new[] { new Vector2Int(-4, 0), new Vector2Int(4, 0) },
-            new[] { new Vector2Int(-4, -2), new Vector2Int(-4, 2), new Vector2Int(4, -2), new Vector2Int(4, 2) },
-            new[] { new Vector2Int(-5, 0), new Vector2Int(5, 0), new Vector2Int(0, 3), new Vector2Int(0, -3) },
-            new[] { new Vector2Int(-6, 0), new Vector2Int(6, 0), new Vector2Int(-3, 3), new Vector2Int(3, 3), new Vector2Int(-3, -3), new Vector2Int(3, -3) },
-            new[] { new Vector2Int(-5, -3), new Vector2Int(-5, 0), new Vector2Int(-5, 3), new Vector2Int(5, -3), new Vector2Int(5, 0), new Vector2Int(5, 3) }
-        };
 
         private void TryTable(Vector3 offset)
         {
@@ -273,7 +297,7 @@ namespace CrucibleOfEchoes
         {
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
-                    if (IsLocalWallAtWorld(at + new Vector3(dx * 0.8f, dy * 0.9f, 0f))) return false;
+                    if (IsLocalWallAtWorld(at + new Vector3(dx * 0.8f, dy * 0.9f, 0f)) || HoleAt(at + new Vector3(dx * 0.7f, dy * 0.8f, 0f))) return false;
             if (keepCenter && (at - WorldCenter).sqrMagnitude < 4f) return false;
             if (Rule != null && Rule.Occupies(at, 0.55f)) return false;
             foreach (InteractableProp p in _props) if (p != null && (p.transform.position - at).sqrMagnitude < gap * gap) return false;
@@ -283,7 +307,7 @@ namespace CrucibleOfEchoes
 
         private void SpawnDestructible(Vector3 pos, bool explosiveBarrel)
         {
-            if (IsLocalWallAtWorld(pos)) return;
+            if (IsLocalWallAtWorld(pos) || HoleAt(pos)) return;
             GameObject go = new GameObject(explosiveBarrel ? "FireBarrel" : "AshUrn");
             go.transform.SetParent(transform);
             go.transform.position = pos;
@@ -424,9 +448,16 @@ namespace CrucibleOfEchoes
 
             if (Type == RoomType.BossCrucible)
             {
-                AssignedBossCombo = MonsterAndBossCatalog.RollComboForChamber(Chamber);
-                bool isFinalCore = Chamber == ChamberId.MyriadCrucibleCore;
-                BossController.SpawnBossCombination(AssignedBossCombo, this, (int)Chamber, isFinalCore);
+                HashSet<int> met = GameManager.Instance.BossesMet;
+                var (lead, partner) = MonsterAndBossCatalog.BossesFor(Chamber, met, GameManager.Instance.RunRoute);
+                met.Add(lead);
+                if (partner >= 0)
+                {
+                    met.Add(partner);
+                    AssignedBossCombo = MonsterAndBossCatalog.GetCombo(lead, partner);
+                    BossController.SpawnBossCombination(AssignedBossCombo, this, (int)Chamber);
+                }
+                else BossController.SpawnAlone(MonsterAndBossCatalog.GetBoss(lead), this, (int)Chamber);
             }
             else if (Type == RoomType.Combat || Type == RoomType.EliteArena)
             {
@@ -448,20 +479,16 @@ namespace CrucibleOfEchoes
         private void SpawnNextMonsterWave(bool forceElites)
         {
             _wavesRemaining--;
-            var pool = MonsterAndBossCatalog.GetMonstersForChamber(Chamber);
-            int count = Balance.WaveSize(Chamber);
             int curse = GameManager.Instance != null ? GameManager.Instance.EntropyCurse : 0;
 
             _aliveEnemiesInWave = 0;
             Vector2 playerPos = PlayerController.Instance != null ? (Vector2)PlayerController.Instance.transform.position : (Vector2)WorldCenter;
+            var taken = new List<Vector2>();
 
-            for (int i = 0; i < count; i++)
+            foreach (var (def, at) in Squads.Pick(Chamber, Balance.WaveSize(Chamber), HasPits))
             {
-                MonsterDefinition def = pool[Random.Range(0, pool.Count)];
-                if (def.Archetype == MonsterArchetype.MimicLurker)
-                    def = pool[(i * 3) % (pool.Count - 1)];
-
-                Vector2 spawnPos = FindSafeSpawnPoint(playerPos);
+                Vector2 spawnPos = FindSpawnPoint(playerPos, at, taken);
+                taken.Add(spawnPos);
                 bool elite = forceElites || Random.value < (0.08f + curse * 0.05f);
                 VfxManager.Instance?.SpawnShockwave(spawnPos, 0.7f, 0.15f, def.EyeOrCoreColor, 0.25f);
                 EnemyController.Spawn(def, spawnPos, this, elite);
@@ -469,18 +496,174 @@ namespace CrucibleOfEchoes
             }
         }
 
-        private Vector2 FindSafeSpawnPoint(Vector2 avoidPos)
+        /// <summary>随机看十几处空地，挑最合这个站位的一处；离主角太近或挤在一起的不要。</summary>
+        private Vector2 FindSpawnPoint(Vector2 hero, Squads.Spot at, List<Vector2> taken)
         {
-            for (int attempt = 0; attempt < 20; attempt++)
+            Vector2 best = Ground(WorldCenter + new Vector3(3f, 2f, 0f)), axis = ((Vector2)WorldCenter - hero).normalized;
+            float low = float.MaxValue;
+            int seen = 0;
+            for (int attempt = 0; attempt < 90 && seen < 16; attempt++)
             {
-                int gx = Random.Range(2, WidthTiles - 2);
-                int gy = Random.Range(2, HeightTiles - 2);
-                if (_solidGrid[gx, gy]) continue;
-                Vector2 wp = _originBottomLeft + new Vector2(gx + 0.5f, gy + 0.5f);
-                if (Vector2.Distance(wp, avoidPos) >= 3.2f)
-                    return wp;
+                int gx = Random.Range(2, WidthTiles - 2), gy = Random.Range(2, HeightTiles - 2);
+                if (_solidGrid[gx, gy] || _holes[gx, gy]) continue;
+                Vector2 p = _originBottomLeft + new Vector2(gx + 0.5f, gy + 0.5f), to = p - hero;
+                float d = to.magnitude;
+                if (d < 3.4f) continue;
+                seen++;
+                float score = at switch
+                {
+                    Squads.Spot.Front => Mathf.Abs(d - 4.6f) - Vector2.Dot(to / d, axis) * 1.2f,
+                    Squads.Spot.Back => -d,
+                    Squads.Spot.Flank => Mathf.Abs(d - 5.2f) * 0.5f + Vector2.Dot(to / d, axis) * 3f,
+                    _ => (p - (Vector2)WorldCenter).magnitude
+                };
+                foreach (Vector2 other in taken) score += Mathf.Max(0f, 1.9f - (other - p).magnitude) * 4f;
+                if (score < low) { low = score; best = p; }
             }
-            return (Vector2)WorldCenter + new Vector2(3f, 2f);
+            return best;
+        }
+
+        // ---------------------------------------------------------------- 房型
+        /// <summary>这一格是什么：“.”地面，“o”破洞，“#”柱子，空格是房间外面。</summary>
+        public char CellAt(int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= WidthTiles || y >= HeightTiles) return ' ';
+            if (x == 0 || x == WidthTiles - 1 || y == 0 || y == HeightTiles - 1) return IsDoorOpeningTile(x, y, out _) ? '.' : ' ';
+            return _plan == null ? '.' : _plan[x - 1, y - 1];
+        }
+
+        public bool IsOpen(int x, int y) => CellAt(x, y) != ' ';
+
+        /// <summary>破洞够多，值得让怪利用起来。</summary>
+        private bool HasPits
+        {
+            get
+            {
+                int n = 0;
+                if (_holes != null) foreach (bool h in _holes) if (h) n++;
+                return n >= 6;
+            }
+        }
+
+        /// <summary>紧挨着地面的外圈就是墙。</summary>
+        public bool IsWallCell(int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= WidthTiles || y >= HeightTiles || IsOpen(x, y)) return false;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (IsOpen(x + dx, y + dy)) return true;
+            return false;
+        }
+
+        /// <summary>这个点是不是悬空。子弹飞得过去，脚踩上去会掉。</summary>
+        public bool HoleAt(Vector2 at)
+        {
+            if (_holes == null) return false;
+            int gx = Mathf.FloorToInt(at.x - _originBottomLeft.x), gy = Mathf.FloorToInt(at.y - _originBottomLeft.y);
+            return gx >= 0 && gy >= 0 && gx < WidthTiles && gy < HeightTiles && _holes[gx, gy];
+        }
+
+        /// <summary>要放东西的地方如果是洞、墙或柱子，挪到最近的一块地面上。</summary>
+        public Vector3 Ground(Vector3 want)
+        {
+            if (_holes == null || !ContainsWorldBounds(want) || (!HoleAt(want) && !IsLocalWallAtWorld(want))) return want;
+            Vector3 best = want;
+            float near = float.MaxValue;
+            for (int x = 1; x < WidthTiles - 1; x++)
+                for (int y = 1; y < HeightTiles - 1; y++)
+                {
+                    if (_solidGrid[x, y] || _holes[x, y]) continue;
+                    var at = new Vector3(_originBottomLeft.x + x + 0.5f, _originBottomLeft.y + y + 0.5f, want.z);
+                    float d = (at - want).sqrMagnitude;
+                    if (d < near) { near = d; best = at; }
+                }
+            return best;
+        }
+
+        /// <summary>离这里最近、站得住脚的格子中心。</summary>
+        public Vector2 Stand(Vector2 want)
+        {
+            Vector2 best = WorldCenter;
+            float near = float.MaxValue;
+            for (int x = 1; x < WidthTiles - 1; x++)
+                for (int y = 1; y < HeightTiles - 1; y++)
+                {
+                    var at = _originBottomLeft + new Vector2(x + 0.5f, y + 0.5f);
+                    float d = (at - want).sqrMagnitude;
+                    if (d < near && !IsMonsterBlockedAtWorld(at)) { near = d; best = at; }
+                }
+            return best;
+        }
+
+        // ---------------------------------------------------------------- 绕路
+        private bool Blocked(int x, int y) => x <= 0 || y <= 0 || x >= WidthTiles - 1 || y >= HeightTiles - 1 || _solidGrid[x, y] || _holes[x, y];
+        private Vector2Int CellOf(Vector2 at) => new Vector2Int(Mathf.FloorToInt(at.x - _originBottomLeft.x), Mathf.FloorToInt(at.y - _originBottomLeft.y));
+
+        /// <summary>两点之间能不能直着走过去。</summary>
+        public bool Straight(Vector2 from, Vector2 to)
+        {
+            Vector2 d = to - from;
+            float len = d.magnitude;
+            if (len < 0.01f) return true;
+            d /= len;
+            var side = new Vector2(-d.y, d.x) * 0.28f;
+            for (float s = 0.3f; s < len; s += 0.35f)
+            {
+                Vector2 p = from + d * s;
+                if (IsMonsterBlockedAtWorld(p + side) || IsMonsterBlockedAtWorld(p - side)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>怪要去某处时该往哪边走：能直走就直走，不能就沿着最短的路绕过洞和墙。</summary>
+        public Vector2 Steer(Vector2 from, Vector2 to)
+        {
+            Vector2 d = to - from;
+            if (d.sqrMagnitude < 0.0001f) return Vector2.zero;
+            Vector2Int a = CellOf(from), b = CellOf(to);
+            if (_holes == null || a.x < 0 || a.y < 0 || a.x >= WidthTiles || a.y >= HeightTiles || Straight(from, to)) return d.normalized;
+            if (b != _walkTo && b.x > 0 && b.y > 0 && b.x < WidthTiles - 1 && b.y < HeightTiles - 1 && !Blocked(b.x, b.y)) Flood(b);
+            if (_walk == null) return d.normalized;
+
+            int best = _walk[a.x, a.y] > 0 ? _walk[a.x, a.y] : int.MaxValue;
+            var go = new Vector2Int(-1, -1);
+            float close = float.MaxValue;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    int x = a.x + dx, y = a.y + dy;
+                    if ((dx == 0 && dy == 0) || Blocked(x, y) || _walk[x, y] <= 0) continue;
+                    if (dx != 0 && dy != 0 && (Blocked(a.x + dx, a.y) || Blocked(a.x, a.y + dy))) continue; // 不斜着蹭墙角
+                    float far = (_originBottomLeft + new Vector2(x + 0.5f, y + 0.5f) - to).sqrMagnitude;
+                    if (_walk[x, y] < best || (_walk[x, y] == best && go.x >= 0 && far < close)) { best = _walk[x, y]; go = new Vector2Int(x, y); close = far; }
+                }
+            if (go.x < 0) return d.normalized;
+            Vector2 step = _originBottomLeft + new Vector2(go.x + 0.5f, go.y + 0.5f) - from;
+            return step.sqrMagnitude > 0.0001f ? step.normalized : d.normalized;
+        }
+
+        private static readonly Queue<Vector2Int> Front = new Queue<Vector2Int>();
+
+        private void Flood(Vector2Int to)
+        {
+            if (_walk == null) _walk = new int[WidthTiles, HeightTiles];
+            System.Array.Clear(_walk, 0, _walk.Length);
+            _walkTo = to;
+            Front.Clear();
+            Front.Enqueue(to);
+            _walk[to.x, to.y] = 1;
+            while (Front.Count > 0)
+            {
+                Vector2Int c = Front.Dequeue();
+                int n = _walk[c.x, c.y] + 1;
+                for (int i = 0; i < 4; i++)
+                {
+                    int x = c.x + (i == 0 ? 1 : i == 1 ? -1 : 0), y = c.y + (i == 2 ? 1 : i == 3 ? -1 : 0);
+                    if (Blocked(x, y) || _walk[x, y] > 0) continue;
+                    _walk[x, y] = n;
+                    Front.Enqueue(new Vector2Int(x, y));
+                }
+            }
         }
 
         public void NotifyEnemyCleared()
@@ -663,13 +846,16 @@ namespace CrucibleOfEchoes
             return IsLocalWallAtWorld(worldPos);
         }
 
+        /// <summary>脚底比身体中心低这么多，悬空按脚底算。</summary>
+        public const float FootDrop = 0.34f;
+
         public bool IsMonsterBlockedAtWorld(Vector2 worldPos)
         {
             int gx = Mathf.FloorToInt(worldPos.x - _originBottomLeft.x);
             int gy = Mathf.FloorToInt(worldPos.y - _originBottomLeft.y);
             if (gx <= 0 || gx >= WidthTiles - 1 || gy <= 0 || gy >= HeightTiles - 1)
                 return true;
-            return _solidGrid[gx, gy];
+            return _solidGrid[gx, gy] || HoleAt(worldPos + Vector2.down * FootDrop);
         }
 
         public bool IsLocalWallAtWorld(Vector2 worldPos)

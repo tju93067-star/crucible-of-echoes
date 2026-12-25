@@ -145,6 +145,35 @@ namespace CrucibleOfEchoes
             Make(parent, "Cliff", v, u, c, t, _tiles, SortingOrders.VoidBg + 6);
         }
 
+        /// <summary>破洞上沿往下垂的断面：上亮下暗，很快没进黑里。x 是左边，y 是洞的上沿。</summary>
+        public static void AddDrop(Transform parent, float x, float y, int w, ChamberId chamber)
+        {
+            var v = new List<Vector3>();
+            var u = new List<Vector2>();
+            var c = new List<Color>();
+            var t = new List<int>();
+            float[] lum = { 0.40f, 0.17f, 0.05f, 0f }, fade = { 1f, 0.95f, 0.55f, 0f }, deep = { 0f, 0.56f, 0.98f, 1.5f };
+            if (_tiles == null) _tiles = NewMat();
+            for (int i = 0; i < w; i++)
+            {
+                Sprite s = TileArt.Wall(chamber, new Vector2(x + i + 0.5f, 0f));
+                _tiles.mainTexture = s.texture;
+                float tw = s.texture.width, th = s.texture.height;
+                Rect q = s.textureRect;
+                for (int row = 0; row < 3; row++)
+                {
+                    int n = v.Count;
+                    float y1 = y - deep[row], y0 = y - deep[row + 1], brick = q.yMin + q.height * 0.64f; // 只取砖，不要檐口
+                    v.Add(new Vector3(x + i, y0)); v.Add(new Vector3(x + i + 1f, y0)); v.Add(new Vector3(x + i + 1f, y1)); v.Add(new Vector3(x + i, y1));
+                    u.Add(new Vector2(q.xMin / tw, q.yMin / th)); u.Add(new Vector2(q.xMax / tw, q.yMin / th)); u.Add(new Vector2(q.xMax / tw, brick / th)); u.Add(new Vector2(q.xMin / tw, brick / th));
+                    Color lo = new Color(lum[row + 1], lum[row + 1], lum[row + 1] * 1.2f, fade[row + 1]), hi = new Color(lum[row], lum[row], lum[row] * 1.2f, fade[row]);
+                    c.Add(lo); c.Add(lo); c.Add(hi); c.Add(hi);
+                    t.Add(n); t.Add(n + 1); t.Add(n + 2); t.Add(n); t.Add(n + 2); t.Add(n + 3);
+                }
+            }
+            Make(parent, "Drop", v, u, c, t, _tiles, SortingOrders.VoidBg + 7);
+        }
+
         private static void Make(Transform parent, string name, List<Vector3> v, List<Vector2> u, List<Color> c, List<int> t, Material mat, int order)
         {
             var go = new GameObject(name);

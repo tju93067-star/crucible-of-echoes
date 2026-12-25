@@ -67,15 +67,15 @@ namespace CrucibleOfEchoes
         private void Lay(Kind k, bool[,] solid)
         {
             Vector2 mid = _room.WorldCenter;
-            float flip = Random.value < 0.5f ? 1f : -1f;
+            float flip = Random.value < 0.5f ? 1f : -1f, sx = (_room.WidthTiles - 2) / 17f, sy = (_room.HeightTiles - 2) / 11f;
             switch (k)
             {
                 case Kind.Vent:
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 6; i++)
                     {
-                        var at = mid + new Vector2((i & 1) == 0 ? -4.5f : 4.5f, i < 2 ? 2.4f : -2.4f) + new Vector2(Random.Range(-0.8f, 0.8f), Random.Range(-0.3f, 0.3f));
+                        var at = mid + new Vector2((i / 2 - 1) * 4.9f * sx, (i & 1) == 0 ? 2.4f * sy : -2.4f * sy) + new Vector2(Random.Range(-0.8f, 0.8f), Random.Range(-0.3f, 0.3f));
                         Piece p = Add(k, at, "r_vent", SortingOrders.FloorDecal + 3);
-                        p.Clock = (i == 0 || i == 3) ? 0f : VentLoop * 0.5f; // 对角一组，轮流喷
+                        p.Clock = (i / 2 + i) % 2 == 0 ? 0f : VentLoop * 0.5f; // 错开的一组，轮流喷
                         p.F2 = ShotArt.Get("r_steam");
                         p.Over = Glow("r_steam", at, SortingOrders.WallTop);
                         p.Over.enabled = false;
@@ -85,7 +85,7 @@ namespace CrucibleOfEchoes
                     for (int row = 0; row < 2; row++)
                         for (int x = 1; x < _room.WidthTiles - 1; x++)
                         {
-                            var at = _room.OriginBottomLeft + new Vector2(x + 0.5f, _room.HeightTiles / 2 + (row == 0 ? 3f : -2f));
+                            var at = _room.OriginBottomLeft + new Vector2(x + 0.5f, _room.HeightTiles / 2 + (row == 0 ? 4f : -3f));
                             Add(k, at, "r_flow", SortingOrders.FloorDecal + 2).Sign = row == 0 ? flip : -flip;
                             _all[_all.Count - 1].Sr.flipX = _all[_all.Count - 1].Sign < 0f;
                         }
@@ -93,13 +93,13 @@ namespace CrucibleOfEchoes
                 case Kind.Pool:
                     for (int i = 0; i < 2; i++)
                     {
-                        Piece p = Add(k, mid + new Vector2(i == 0 ? -4.2f : 4.2f, (i == 0 ? 1.9f : -1.9f) * flip), "r_pool", SortingOrders.FloorDecal + 3);
+                        Piece p = Add(k, mid + new Vector2((i == 0 ? -4.2f : 4.2f) * sx, (i == 0 ? 1.9f : -1.9f) * sy * flip), "r_pool", SortingOrders.FloorDecal + 3);
                         p.Sr.flipX = i == 1;
                         p.Clock = i * 0.4f;
                     }
                     break;
                 case Kind.Stele:
-                    for (int i = 0; i < 2; i++) Post(k, i == 0 ? -4 : 4, (int)((i == 0 ? 1 : -1) * flip), "r_stele", solid).Clock = StelePower;
+                    for (int i = 0; i < 2; i++) Post(k, i == 0 ? -5 : 5, (int)((i == 0 ? 1 : -1) * flip), "r_stele", solid).Clock = StelePower;
                     break;
                 case Kind.Toll:
                     Piece t = Add(k, mid, "r_toll", SortingOrders.FloorDecal + 4);
@@ -115,10 +115,10 @@ namespace CrucibleOfEchoes
                     g.Sr.transform.localScale = Vector3.one * (TurnReach / 3.02f);
                     break;
                 case Kind.Pod:
-                    for (int i = 0; i < 5; i++)
+                    for (int i = 0; i < 7; i++)
                     {
-                        float a = (i * 72f + 18f * flip) * Mathf.Deg2Rad;
-                        Piece p = Add(k, mid + new Vector2(Mathf.Cos(a) * 5.3f, Mathf.Sin(a) * 3.0f), "r_pod", SortingOrders.Prop - 1);
+                        float a = (i * 360f / 7f + 18f * flip) * Mathf.Deg2Rad;
+                        Piece p = Add(k, mid + new Vector2(Mathf.Cos(a) * 5.3f * sx, Mathf.Sin(a) * 3.0f * sy), "r_pod", SortingOrders.Prop - 1);
                         p.Clock = PodGrow;
                         p.Sr.flipX = (i & 1) == 0;
                         RoomDecor.Shadow(p.Sr.transform, p.At + Vector2.down * 0.55f, 0.95f);
@@ -127,7 +127,7 @@ namespace CrucibleOfEchoes
                 case Kind.Coil:
                     for (int i = 0; i < 2; i++)
                     {
-                        Piece p = Post(k, i == 0 ? -4 : 4, 0, "r_coil" + i, solid);
+                        Piece p = Post(k, i == 0 ? -5 : 5, 0, "r_coil" + i, solid);
                         p.Sign = i == 0 ? 1f : -1f; // 蓝的吸，黄的推
                         p.Over = Glow("r_field", p.At, SortingOrders.FloorDecal + 4);
                         p.Over.color = i == 0 ? new Color(0.36f, 0.85f, 1f, 0.42f) : new Color(1f, 0.74f, 0.32f, 0.42f);
@@ -137,7 +137,7 @@ namespace CrucibleOfEchoes
                 default:
                     for (int i = 0; i < 2; i++)
                     {
-                        Piece p = Add(k, mid + new Vector2(i == 0 ? -5.6f : 5.6f, (i == 0 ? 2.1f : -2.1f) * flip), "r_rift" + i, SortingOrders.Prop - 1);
+                        Piece p = Add(k, mid + new Vector2((i == 0 ? -5.6f : 5.6f) * sx, (i == 0 ? 2.1f : -2.1f) * sy * flip), "r_rift" + i, SortingOrders.Prop - 1);
                         p.Sr.sharedMaterial = Unlit(p.Sr);
                         p.Sr.transform.localScale = Vector3.one * 0.86f;
                         AtmosphereController.AddFire(p.Sr.transform, p.At, i == 0 ? new Color(0.45f, 0.9f, 1f) : new Color(0.7f, 0.5f, 1f), 3.4f, 0.8f);
@@ -200,6 +200,45 @@ namespace CrucibleOfEchoes
                 }
             }
             return false;
+        }
+
+        /// <summary>这张房型的破洞或外墙会不会压到机关。</summary>
+        public bool Clash(char[,] plan, Vector2 inner)
+        {
+            for (int x = 0; x < plan.GetLength(0); x++)
+                for (int y = 0; y < plan.GetLength(1); y++)
+                {
+                    char c = plan[x, y];
+                    if (c != 'o' && c != ' ') continue;
+                    Vector2 at = inner + new Vector2(x + 0.5f, y + 0.5f);
+                    foreach (Piece p in _all)
+                    {
+                        if (p.K == Kind.Toll && (at - p.At).magnitude < 4.1f) return true;
+                        if (p.K == Kind.Flow && c == ' ') continue; // 水流到墙边就断
+                        if (p.K == Kind.Rift && (at - p.At - Vector2.down * 0.9f).magnitude < 0.8f) return true;
+                    }
+                    if (c == ' ' && OnFlow(at)) continue;
+                    if (Occupies(at, 0.3f)) return true;
+                }
+            return false;
+        }
+
+        private bool OnFlow(Vector2 at)
+        {
+            foreach (Piece p in _all) if (p.K == Kind.Flow && Mathf.Abs(p.At.x - at.x) < 0.6f && Mathf.Abs(p.At.y - at.y) < 1.2f) return true;
+            return false;
+        }
+
+        /// <summary>切掉落在房间外面的水流。</summary>
+        public void Trim(System.Func<Vector2, bool> open)
+        {
+            for (int i = _all.Count - 1; i >= 0; i--)
+            {
+                Piece p = _all[i];
+                if (p.K != Kind.Flow || (open(p.At + Vector2.up * 0.5f) && open(p.At + Vector2.down * 0.5f))) continue;
+                Destroy(p.Sr.gameObject);
+                _all.RemoveAt(i);
+            }
         }
 
         // ---------------------------------------------------------------- 对人的影响

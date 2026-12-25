@@ -68,7 +68,7 @@ namespace CrucibleOfEchoes
             MaxHp = Mathf.Max(8f, def.MaxHp * hpMult * Balance.MobHp(def.Chamber));
             CurrentHp = MaxHp;
 
-            float scale = def.Scale * (elite ? 1.25f : 1f) * (miniSplit ? 0.65f : 1f);
+            float scale = Balance.MobSize * def.Scale * (elite ? 1.25f : 1f) * (miniSplit ? 0.65f : 1f);
             transform.localScale = Vector3.one * scale;
             HitRadius = 0.50f * scale;
 
@@ -118,6 +118,7 @@ namespace CrucibleOfEchoes
             if (GameManager.Instance != null && GameManager.Instance.State == GameManager.AppScreenState.RunDefeat) return; // 主角倒下后收手
 
             float dt = Time.deltaTime * (ProjectileManager.Instance != null ? ProjectileManager.Instance.EnemyBulletTimeScale : 1f);
+            Unstick(Time.deltaTime);
 
             Color baseTint = IsElite ? new Color(1f, 0.90f, 1f) : Color.white;
             if (_chillTimer > 0f) baseTint = Color.Lerp(baseTint, new Color(0.45f, 0.88f, 1f), 0.55f);
@@ -128,6 +129,7 @@ namespace CrucibleOfEchoes
             // 击退是一段快速衰减的滑行，不再瞬移
             if (_knock.sqrMagnitude > 0.02f)
             {
+                if (_knock.sqrMagnitude > PlungePush * PlungePush && OverEdge(_knock)) { FallIn(_knock); if (IsDead) return; }
                 TryMove(transform.position, _knock * Time.deltaTime);
                 _knock *= Mathf.Exp(-KnockDrag * Time.deltaTime);
             }
@@ -164,6 +166,9 @@ namespace CrucibleOfEchoes
             _motion.Windup = Definition.Archetype == MonsterArchetype.BufferTotem ? 0f : Mathf.Clamp01(1f - _attackTimer / 0.32f);
             _rig.Windup = Mathf.Clamp01(1f - _attackTimer / 0.45f);
 
+            // 冲锋收不住脚，会自己冲进洞里
+            if (_isCharging && !IsElite && OverEdge(_chargeDir)) { FallIn(_chargeDir); return; }
+
             FloorRule rule = FloorRule.Now;
             ExecuteMovement(dt * chillMult * totemBoost * (rule != null ? rule.Pace(myPos) : 1f), myPos, dir, dist);
             ExecuteAttack(dt * chillMult * totemBoost, myPos, dir, dist, target);
@@ -179,7 +184,42 @@ namespace CrucibleOfEchoes
             }
         }
 
-        private const float KnockDrag = 13f;
+        private const float KnockDrag = 13f, PlungePush = 3.2f;
+        private bool _plunged;
+
+        private bool Rooted => Definition.Archetype == MonsterArchetype.TurretSpinner || Definition.Archetype == MonsterArchetype.BufferTotem;
+
+        /// <summary>再往这个方向迈一步，脚下就空了。</summary>
+        private bool OverEdge(Vector2 v) => OwnerRoom != null && !Rooted && OwnerRoom.HoleAt((Vector2)transform.position + Vector2.down * RoomController.FootDrop + v.normalized * 0.22f);
+
+        /// <summary>在不在画面里。房间比画面大，看不见的怪先不开火，不打冷枪。</summary>
+        private bool OnScreen
+        {
+            get
+            {
+                Camera cam = Camera.main;
+                if (cam == null) return true;
+                Vector2 d = transform.position - cam.transform.position;
+                float h = cam.orthographicSize;
+                return Mathf.Abs(d.y) < h + 0.2f && Mathf.Abs(d.x) < h * cam.aspect + 0.2f;
+            }
+        }
+
+        /// <summary>被推下破洞：普通怪直接掉下去，来不及分裂或自爆；精英怪扒住边缘爬上来，丢掉三成多的血。</summary>
+        private void FallIn(Vector2 push)
+        {
+            if (IsElite)
+            {
+                _knock = Vector2.zero;
+                ApplyStun(0.9f);
+                ParticleField.Dust((Vector2)transform.position + Vector2.down * 0.4f, push, 9, 60f, 2.6f, new Color(0.55f, 0.50f, 0.50f, 0.85f), 0.14f);
+                CurrentHp -= MaxHp * 0.34f;
+                if (CurrentHp > 0f) return;
+            }
+            CurrentHp = 0f;
+            _plunged = true;
+            Die(push);
+        }
 
         private void LateUpdate()
         {
@@ -221,7 +261,10 @@ namespace CrucibleOfEchoes
                 _strafeOffset = new Vector2(-dir.y, dir.x) * (Random.value > 0.5f ? 1f : -1f);
             }
 
-            Vector2 moveDir = Vector2.zero;
+            Vector2 moveDir = Vector2.zero, go = dir; // go：绕开洞和墙之后该走的方向
+            Transform goal = ResolveTarget();
+            if (OwnerRoom != null && goal != null && !_isCharging) go = OwnerRoom.Steer(myPos, goal.position);
+            bool detour = Vector2.Dot(go, dir) < 0.97f;
             float spd = Definition.MoveSpeed * (IsElite ? 1.15f : 1f);
 
             switch (Definition.Archetype)
@@ -233,7 +276,7 @@ namespace CrucibleOfEchoes
 
                 case MonsterArchetype.MimicLurker:
                     if (dist > 5.5f && CurrentHp >= MaxHp * 0.99f) return; // 伪装潜伏等待靠近
-                    moveDir = dir;
+                    moveDir = go;
                     break;
 
                 case MonsterArchetype.BerserkerCharger:
@@ -244,23 +287,23 @@ namespace CrucibleOfEchoes
                     }
                     else
                     {
-                        moveDir = dist > 3.5f ? dir : _strafeOffset;
+                        moveDir = dist > 3.5f || detour ? go : _strafeOffset;
                     }
                     break;
 
                 case MonsterArchetype.SniperLaser:
                 case MonsterArchetype.MortarLobber:
                 case MonsterArchetype.SummonerCantor:
-                    moveDir = dist < 4.5f ? -dir * 0.8f + _strafeOffset * 0.5f : (dist > 7.5f ? dir : _strafeOffset * 0.6f);
+                    moveDir = dist < 4.5f ? -dir * 0.8f + _strafeOffset * 0.5f : (dist > 7.5f ? go : _strafeOffset * 0.6f);
                     break;
 
                 case MonsterArchetype.VolatileKamikaze:
-                    moveDir = dir;
+                    moveDir = go;
                     if (CurrentHp < MaxHp * 0.5f) spd *= 1.45f;
                     break;
 
                 default:
-                    moveDir = dist > 4.2f ? (dir * 0.75f + _strafeOffset * 0.45f).normalized : _strafeOffset;
+                    moveDir = dist > 4.2f ? (detour ? go : (go * 0.75f + _strafeOffset * 0.45f).normalized) : _strafeOffset;
                     break;
             }
 
@@ -269,6 +312,18 @@ namespace CrucibleOfEchoes
 
         /// <summary>被水流、转盘带着走。</summary>
         public void Drift(Vector2 delta) => TryMove(transform.position, delta);
+
+        private float _stuck;
+
+        /// <summary>万一卡进墙、柱子或洞里，挪回最近的空地，免得这间房永远清不完。</summary>
+        private void Unstick(float dt)
+        {
+            if (OwnerRoom == null || !OwnerRoom.IsMonsterBlockedAtWorld(transform.position)) { _stuck = 0f; return; }
+            _stuck += dt;
+            if (_stuck < 1.2f) return;
+            _stuck = 0f;
+            transform.position = OwnerRoom.Stand(transform.position);
+        }
 
         /// <summary>只挂状态，不掉血，比如站在墨潭里。</summary>
         public void Mark(PayloadEffect effect) => ApplyPayloadTag(effect, Vector2.zero, 0f);
@@ -307,8 +362,10 @@ namespace CrucibleOfEchoes
             // 冲锋怪红线预警与突进
             if (Definition.Archetype == MonsterArchetype.BerserkerCharger)
             {
-                _attackTimer -= dt;
-                if (!_isCharging && _attackTimer <= 0.45f && _telegraphLine != null)
+                _attackTimer = OnScreen ? _attackTimer - dt : Mathf.Max(_attackTimer - dt, 0.5f);
+                bool lane = _isCharging || OwnerRoom == null || OwnerRoom.Straight(myPos, target.position);
+                if (!lane && _telegraphLine != null) _telegraphLine.enabled = false;
+                if (!_isCharging && lane && _attackTimer <= 0.45f && _telegraphLine != null)
                 {
                     _telegraphLine.enabled = true;
                     _telegraphLine.startColor = new Color(1f, 0.2f, 0.2f, 0.85f);
@@ -316,7 +373,7 @@ namespace CrucibleOfEchoes
                     _telegraphLine.SetPosition(0, myPos);
                     _telegraphLine.SetPosition(1, myPos + dir * 5.5f);
                 }
-                if (!_isCharging && _attackTimer <= 0f)
+                if (!_isCharging && _attackTimer <= 0f && (OwnerRoom == null || OwnerRoom.Straight(myPos, target.position)))
                 {
                     _isCharging = true;
                     _chargeDir = dir;
@@ -367,7 +424,7 @@ namespace CrucibleOfEchoes
                 return;
             }
 
-            _attackTimer -= dt;
+            _attackTimer = OnScreen ? _attackTimer - dt : Mathf.Max(_attackTimer - dt, 0.5f);
             _cue?.Charge(myPos + dir * (HitRadius + 0.12f), _attackTimer, IsElite);
             if (_attackTimer > 0f) return;
             _cue?.Hide();
@@ -419,7 +476,7 @@ namespace CrucibleOfEchoes
                     if (OwnerRoom != null && ActiveEnemies.Count < 14)
                     {
                         Vector2 spawnP = myPos + Random.insideUnitCircle.normalized * 1.2f;
-                        if (!OwnerRoom.IsWallAtWorld(spawnP))
+                        if (!OwnerRoom.IsMonsterBlockedAtWorld(spawnP))
                             Spawn(Definition, spawnP, OwnerRoom, false, true);
                     }
                     FireFan(myPos, aimDir, 2, 18f, bSpd);
@@ -492,6 +549,7 @@ namespace CrucibleOfEchoes
         public void ApplyHit(float damage, Vector2 hitDir, float knockback, PayloadEffect p1, PayloadEffect p2, bool isCrit)
         {
             if (IsDead) return;
+            damage *= Difficulty.Damage;
 
             // 正面举盾卫士：正面110度夹角格挡减免75%伤害并反弹警告！
             if (Definition.Archetype == MonsterArchetype.ShieldPhalanx && PlayerController.Instance != null)
@@ -669,22 +727,23 @@ namespace CrucibleOfEchoes
             ActiveEnemies.Remove(this);
 
             if (ProceduralAudioManager.Instance != null)
-                ProceduralAudioManager.Instance.PlaySfx("enemy_die", 0.55f);
-            DeathBurst(lastHitDir);
+                ProceduralAudioManager.Instance.PlaySfx(_plunged ? "mob_fall" : "enemy_die", _plunged ? 0.8f : 0.55f);
+            if (_plunged) _rig.Drop(lastHitDir);
+            else DeathBurst(lastHitDir);
 
             // 分裂母体亡语：分裂2只迅捷子体
-            if (Definition.Archetype == MonsterArchetype.SplitterMother && !IsMiniSplit && OwnerRoom != null)
+            if (Definition.Archetype == MonsterArchetype.SplitterMother && !IsMiniSplit && OwnerRoom != null && !_plunged)
             {
                 for (int k = -1; k <= 1; k += 2)
                 {
                     Vector3 sp = transform.position + new Vector3(k * 0.55f, 0.2f, 0f);
-                    if (!OwnerRoom.IsWallAtWorld(sp))
+                    if (!OwnerRoom.IsMonsterBlockedAtWorld(sp))
                         Spawn(Definition, sp, OwnerRoom, false, true);
                 }
             }
 
             // 晶爆狂徒亡语：八向弹幕环
-            if (Definition.Archetype == MonsterArchetype.VolatileKamikaze)
+            if (Definition.Archetype == MonsterArchetype.VolatileKamikaze && !_plunged)
                 FireRing(transform.position, 8, Definition.BulletSpeed * 0.9f);
 
             // 击破狂暴图腾：反噬震晕全场怪物1.2秒！

@@ -11,7 +11,7 @@ namespace CrucibleOfEchoes
         [Serializable] private class Shot { public string key; public Frame[] frames; [NonSerialized] public Texture2D Tex; [NonSerialized] public float Ppu; }
         [Serializable] private class Sheet { public float ppu; public Shot[] shots; }
 
-        private static readonly string[] Atlases = { "shots", "items", "props", "decor", "ult", "air", "cue", "rule" };
+        private static readonly string[] Atlases = { "shots", "items", "props", "decor", "ult", "air", "cue", "rule", "pit" };
         private static Texture2D _tex;
         private static Dictionary<string, Shot> _shots;
         private static readonly Dictionary<string, Sprite[]> Cache = new Dictionary<string, Sprite[]>();
@@ -66,7 +66,7 @@ namespace CrucibleOfEchoes
 
         public static void Pop(string kind, Vector2 pos, float scale, float step = 0.042f)
         {
-            if (_i == null || kind == null || _i._live.Count > 70) return;
+            if (_i == null || kind == null || _i._live.Count > 40) return;
             B b = _i._pool.Count > 0 ? _i._pool.Pop() : null;
             if (b == null)
             {
@@ -83,7 +83,7 @@ namespace CrucibleOfEchoes
             b.Sr.flipX = UnityEngine.Random.value < 0.5f;
             b.Go.transform.position = pos;
             b.Go.transform.rotation = Quaternion.Euler(0f, 0f, kind == "ink" || kind == "crumb" || kind == "stone" ? UnityEngine.Random.Range(0, 4) * 90f : UnityEngine.Random.Range(-25f, 25f));
-            b.Go.transform.localScale = Vector3.one * scale;
+            b.Go.transform.localScale = Vector3.one * scale * Balance.ShotSize;
             b.Go.SetActive(true);
             _i._live.Add(b);
         }

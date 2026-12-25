@@ -62,6 +62,7 @@ namespace CrucibleOfEchoes
             ParticleField.Create(transform, _lineMat);
             ShotTrails.Create(transform, _lineMat);
             ShotBursts.Create(transform);
+            FoeCompass.Create(transform);
         }
 
         public Material GetLineMaterial() => _lineMat;

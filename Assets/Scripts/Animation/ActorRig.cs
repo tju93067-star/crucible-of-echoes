@@ -348,6 +348,19 @@ namespace CrucibleOfEchoes
         public void Hop(float v) { if (_hop <= 0.001f) _hopV = v; }
         public void PopIn() => _spawn = 0f;
 
+        private float _sink = -1f;
+        private int _sinkOrder;
+
+        /// <summary>踩空下坠，0 到 1；负数表示回到地面上。</summary>
+        public void Sink(float t)
+        {
+            if (_sink < 0f && t >= 0f) { _sinkOrder = _group.sortingOrder; _group.sortingOrder = SortingOrders.VoidBg + 9; }
+            if (_sink >= 0f && t < 0f) _group.sortingOrder = _sinkOrder;
+            _sink = t;
+            float b = t < 0f ? 1f : 1f - 0.9f * t;
+            TintColor = new Color(b, b, b, t > 0.85f ? 0f : 1f);
+        }
+
         /// <summary>没人搭理时面朝的方向（铁匠朝着铁砧）。</summary>
         public int Home = 1;
         public void FaceInstant(int dir) { Home = dir < 0 ? -1 : 1; _faceTarget = dir < 0 ? -1 : 1; _face = _faceTarget; }
@@ -439,10 +452,11 @@ namespace CrucibleOfEchoes
 
             float q = Mathf.Clamp(_squash.Step(0f, 420f, 22f, dt), -0.34f, 0.30f);
             float grow = _spawn < 1f ? 1f + 2.7f * Mathf.Pow(_spawn - 1f, 3f) + 1.7f * Mathf.Pow(_spawn - 1f, 2f) : 1f;
+            if (_sink >= 0f) grow *= Mathf.Lerp(1f, 0.26f, _sink * (2f - _sink));
             float fx = Mathf.Abs(_face) < 0.38f ? 0.38f * Mathf.Sign(_face) : _face; // 转身不经过“一张纸的侧面”
             _body.localScale = new Vector3(fx * (1f - q * 0.75f) * grow, (1f + q) * grow, 1f);
             _spin.localPosition = new Vector3(_shoveX.Step(0f, 520f, 30f, dt), SpinY + _shoveY.Step(0f, 520f, 30f, dt), 0f);
-            transform.localPosition = new Vector3(0f, _footY + JumpHeight + _hop, transform.parent != null ? transform.parent.position.y * 0.001f : 0f);
+            transform.localPosition = new Vector3(0f, _footY + JumpHeight + _hop - (_sink > 0f ? 2f * _sink * _sink : 0f), transform.parent != null ? transform.parent.position.y * 0.001f : 0f);
 
             foreach (Part p in _parts)
             {

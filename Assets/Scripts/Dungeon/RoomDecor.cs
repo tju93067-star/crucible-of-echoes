@@ -55,7 +55,9 @@ namespace CrucibleOfEchoes
             bool northDoor = room.Neighbors[0] != null;
 
             // 中央大徽：首领房放大；战斗房约四成有；其余房间都有，衬在主角物件下面
-            bool emblem = !shop && (!fight || Random.value < 0.42f);
+            bool whole = true; // 正中一圈都是平地才画
+            for (int x = w / 2 - 3; x <= w / 2 + 3; x++) for (int y = h / 2 - 3; y <= h / 2 + 3; y++) if (room.CellAt(x, y) != '.') whole = false;
+            bool emblem = whole && !shop && (!fight || Random.value < 0.42f);
             if (emblem) Flat(root, "e" + k, mid, boss ? 0.95f : 0.85f, boss ? 1.55f : 1f);
 
             // 北墙挂饰：避开门洞和灯
@@ -66,7 +68,10 @@ namespace CrucibleOfEchoes
             {
                 if (i == skip) continue;
                 string key = $"w{k}_{(i + (int)(mid.x + mid.y)) & 1}";
-                SpriteLoop.Put(root, key, o + new Vector2(walls[i] + 0.5f, h - 0.78f), SortingOrders.WallBase + 2, 5f);
+                int top = h - 2;
+                while (top > h / 2 && !room.IsOpen(walls[i], top)) top--;
+                if (!room.IsWallCell(walls[i], top + 1)) continue;
+                SpriteLoop.Put(root, key, o + new Vector2(walls[i] + 0.5f, top + 1.22f), SortingOrders.WallBase + 2, 5f);
             }
 
             // 墙角立件
@@ -79,7 +84,7 @@ namespace CrucibleOfEchoes
 
             // 地贴
             var used = new List<Vector2>();
-            int want = fight ? Random.Range(3, 6) : (boss ? 4 : 2);
+            int want = fight ? Random.Range(5, 9) : (boss ? 6 : 3);
             for (int tries = 0; tries < 40 && used.Count < want; tries++)
             {
                 var p = new Vector2(Random.Range(3f, w - 3f), Random.Range(2.6f, h - 3.2f));
@@ -88,6 +93,7 @@ namespace CrucibleOfEchoes
                 if (shop && Mathf.Abs(at.x - mid.x) < 6f) continue;
                 bool near = false;
                 foreach (Vector2 q in used) if ((q - at).sqrMagnitude < 9f) near = true;
+                for (int q = 0; q < 4; q++) if (room.CellAt((int)(p.x + (q < 2 ? -0.7f : 0.7f)), (int)(p.y + (q % 2 == 0 ? -0.5f : 0.5f))) != '.') near = true;
                 if (near || solid[(int)p.x, (int)p.y]) continue;
                 SpriteRenderer sr = Flat(root, $"d{k}_{(used.Count + tries) % 3}", at, 0.92f, 1f, 1);
                 sr.flipX = Random.value < 0.5f;
@@ -98,8 +104,11 @@ namespace CrucibleOfEchoes
         private static void Corner(RoomController room, Transform root, bool[,] solid, string key, bool left)
         {
             float half = ShotArt.Get(key)[0].bounds.size.x * 0.5f;
-            float x = left ? 1.12f + half : room.WidthTiles - 1.12f - half;
-            int row = room.HeightTiles - 2;
+            int row = room.HeightTiles - 2, edge = left ? 1 : room.WidthTiles - 2, step = left ? 1 : -1;
+            while (!room.IsOpen(edge, row) && edge > 0 && edge < room.WidthTiles - 1) edge += step;
+            float x = left ? edge + 0.12f + half : edge + 0.88f - half;
+            if (Mathf.Abs(x - room.WidthTiles * 0.5f) - half < 1.7f) return; // 别挡着北门
+            for (int gx = Mathf.FloorToInt(x - half); gx <= Mathf.FloorToInt(x + half); gx++) if (room.CellAt(gx, row) != '.') return;
             Stand(root, key, room.OriginBottomLeft + new Vector2(x, row + 0.02f), room.Chamber);
             for (int gx = Mathf.FloorToInt(x - half + 0.2f); gx <= Mathf.FloorToInt(x + half - 0.2f); gx++) solid[gx, row] = true;
         }

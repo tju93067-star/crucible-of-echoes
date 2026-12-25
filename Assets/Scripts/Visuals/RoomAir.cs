@@ -71,6 +71,7 @@ namespace CrucibleOfEchoes
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = ShotArt.Get("g_" + key)[0];
             sr.sortingOrder = SortingOrders.FloorDecal + 5;
+            sr.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask; // 光影不落在破洞上
             if (AtmosphereController.Instance != null) sr.sharedMaterial = AtmosphereController.Instance.UnlitSprite;
             sr.color = new Color(c.r, c.g, c.b, 0f);
             var g = new Gobo { Pivot = p, Sr = sr, Alpha = alpha, Home = at, Phase = Random.value * 6f, Freq = 1f };

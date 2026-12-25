@@ -54,6 +54,8 @@ namespace CrucibleOfEchoes
             Make("boss_roar", 0.24f, "caw 92 58 .85 1 .55; caw 138 84 .80 .5 .8; thump 90 34 .60 .8; blast 700 180 .70 .5; room .42");
             Make("explosion", 0.24f, "thump 130 32 .42 1; blast 2400 160 .42 1; crackle 700 2200 .36 .35 80 @.05; room .26");
             // 楼层机关
+            Make("mob_fall", 0.16f, "chirp 820 130 .46 .7; air 2600 500 .5 .4; thump 90 38 .20 .5 @.46; room .34");
+            Make("hero_fall", 0.20f, "chirp 560 90 .52 .8; air 2200 380 .55 .6; thump 80 34 .24 .7 @.5; room .36");
             Make("rule_steam", 0.13f, "hiss 1500 4200 .55 .9; blast 1800 500 .16 .5; metal 520 0 .10 .25 2400; room .10");
             Make("rule_toll", 0.24f, "bell 131 0 2.2 .9; bell 262 0 1.7 .45; bell 392 0 1.2 .25; thump 96 48 .20 .7; room .40");
             Make("rule_stele", 0.20f, "thump 150 44 .26 .8; choir 294 440 .42 .5; bell 880 0 .60 .3; room .30");

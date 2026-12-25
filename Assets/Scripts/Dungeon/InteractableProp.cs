@@ -117,6 +117,7 @@ namespace CrucibleOfEchoes
 
         public static InteractableProp CreateChest(RoomController room, Vector3 pos, RarityTier tier, bool locked, bool allowMimic)
         {
+            pos = room.Ground(pos);
             GameObject go = new GameObject($"Chest_{tier}");
             go.transform.SetParent(room.transform);
             go.transform.position = pos;
@@ -140,6 +141,7 @@ namespace CrucibleOfEchoes
 
         public static InteractableProp CreateWeaponDrop(RoomController room, Vector3 pos, WeaponDefinition wpn)
         {
+            pos = room.Ground(pos);
             GameObject go = new GameObject($"DropWpn_{wpn.NameCn}");
             go.transform.SetParent(room.transform);
             go.transform.position = pos;
@@ -158,6 +160,7 @@ namespace CrucibleOfEchoes
 
         public static InteractableProp CreateRelicDrop(RoomController room, Vector3 pos, RelicDefinition relic)
         {
+            pos = room.Ground(pos);
             GameObject go = new GameObject($"DropRelic_{relic.NameCn}");
             go.transform.SetParent(room.transform);
             go.transform.position = pos;
@@ -178,6 +181,7 @@ namespace CrucibleOfEchoes
 
         public static InteractableProp CreateSupply(RoomController room, Vector3 pos, SupplySubType sub)
         {
+            pos = room.Ground(pos);
             GameObject go = new GameObject($"Supply_{sub}");
             go.transform.SetParent(room.transform);
             go.transform.position = pos;

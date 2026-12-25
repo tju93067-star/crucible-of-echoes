@@ -49,8 +49,8 @@ namespace CrucibleOfEchoes
         {
             VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
             Bloom bloom = profile.Add<Bloom>(true);
-            bloom.threshold.value = 0.92f;
-            bloom.intensity.value = 0.70f;
+            bloom.threshold.value = 1.0f;
+            bloom.intensity.value = 0.42f;
             bloom.scatter.value = 0.62f;
             Vignette vig = profile.Add<Vignette>(true);
             vig.intensity.value = 0.30f;

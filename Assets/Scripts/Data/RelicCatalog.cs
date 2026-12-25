@@ -111,7 +111,8 @@ namespace CrucibleOfEchoes
                     {
                         case RelicCategory.BulletMod:
                             if (i % 5 == 0) { def.DamageBonusPct = 0.12f * mult; def.ProjectileSizeMult = 0.2f; def.DescriptionCn = $"弹幕体积增大，全武器伤害提升{Mathf.RoundToInt(def.DamageBonusPct * 100)}%。"; }
-                            else if (i % 5 == 1) { def.ExtraBounce = 1 + tierIdx / 2; def.FireRateBonusPct = 0.08f * mult; def.DescriptionCn = $"所有弹幕获得+{def.ExtraBounce}次反弹，射速+{Mathf.RoundToInt(def.FireRateBonusPct * 100)}%。"; }
+                            else if (i % 10 == 6) { def.FireRateBonusPct = 0.13f * mult; def.DescriptionCn = $"射速+{Mathf.RoundToInt(def.FireRateBonusPct * 100)}%。"; }
+                            else if (i % 10 == 1) { def.ExtraBounce = 1; def.FireRateBonusPct = 0.08f * mult; def.DescriptionCn = $"子弹打到墙上会再弹{def.ExtraBounce}次，射速+{Mathf.RoundToInt(def.FireRateBonusPct * 100)}%。"; }
                             else if (i % 5 == 2) { def.ExtraPierce = 1 + tierIdx / 2; def.CritChanceBonus = 0.05f * mult; def.DescriptionCn = $"所有弹幕穿透+{def.ExtraPierce}，暴击率+{Mathf.RoundToInt(def.CritChanceBonus * 100)}%。"; }
                             else if (i % 5 == 3) { def.GrantsHoming = true; def.DamageBonusPct = 0.08f * mult; def.DescriptionCn = $"赋予所有弹幕自动微追踪能力，伤害+{Mathf.RoundToInt(def.DamageBonusPct * 100)}%。"; }
                             else { def.ExtraProjectiles = tierIdx >= 3 ? 2 : 1; def.ReloadSpeedBonusPct = 0.12f * mult; def.DescriptionCn = $"每次开火额外多射出+{def.ExtraProjectiles}发弹丸，装填速度+{Mathf.RoundToInt(def.ReloadSpeedBonusPct * 100)}%。"; }

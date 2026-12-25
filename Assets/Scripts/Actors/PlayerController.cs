@@ -59,7 +59,13 @@ namespace CrucibleOfEchoes
         private float _perfectReloadBuffTimer;
 
         public bool IsDashing { get; private set; }
-        public bool IsInvulnerable => IsDashing || _mercyInvulnTimer > 0f || GodModeSandbox;
+        /// <summary>踩空了，正在往下掉。</summary>
+        public bool IsFalling => _fall > 0f;
+        private float _fall, _leap = 1f;
+        private Vector2 _ledge;
+        private const float FallTime = 0.62f;
+
+        public bool IsInvulnerable => IsDashing || IsFalling || _mercyInvulnTimer > 0f || GodModeSandbox;
         public bool GodModeSandbox;
 
         private const float DashDuration = 0.38f;
@@ -156,6 +162,7 @@ namespace CrucibleOfEchoes
             MaxHalfHearts = cls.MaxHalfHearts + metaBonusHalfHearts;
             CurrentHalfHearts = MaxHalfHearts;
             ArmorPlates = cls.StartingArmor;
+            _fall = 0f;
 
             GameManager.Instance.AstralKeys = cls.StartingKeys;
             GameManager.Instance.CrucibleShards = cls.StartingShards + metaStartShards;
@@ -222,7 +229,10 @@ namespace CrucibleOfEchoes
             if (_dashCooldownTimer > 0f) _dashCooldownTimer -= dt;
             if (_fireCooldown > 0f) _fireCooldown -= dt;
 
+            Rig.transform.localScale = Vector3.one * (Room != null ? Balance.HeroSize : 1f); // 圣所里和其他人站在一起，不缩
+            if (IsFalling) { TickFall(dt); return; }
             HandleMovementAndDash(dt);
+            if (IsFalling) return;
             HandleAimAndWeapons(dt);
             HandleActionHotkeys();
             UpdateFamiliars(dt);
@@ -250,7 +260,7 @@ namespace CrucibleOfEchoes
                 _dashTimer -= dt;
                 float progress = Mathf.Clamp01(1f - _dashTimer / DashDuration);
                 // 位移按一条平滑曲线走：起跳最快，落地前收住，没有突然变速；帧率高低走的距离都一样
-                velocity = _dashDirection * ((DashTravel(progress) - before) * DashDistance / dt);
+                velocity = _dashDirection * ((DashTravel(progress) - before) * DashDistance * _leap / dt);
                 Rig.SetRoll(progress);
 
                 _afterimageTimer -= dt;
@@ -267,6 +277,7 @@ namespace CrucibleOfEchoes
                 {
                     IsDashing = false;
                     Rig.EndRoll();
+                    if (Room != null && Room.HoleAt(Foot(transform.position)) && !Catch()) { StartFall(); return; }
                     // 落地后带着惯性滑进跑步，不会顿住
                     _moveVel = _dashDirection * runSpeed;
                     Vector2 foot = transform.position + Vector3.down * 0.46f;
@@ -287,11 +298,75 @@ namespace CrucibleOfEchoes
                 _externalPush = Spring.Damp(_externalPush, Vector2.zero, 8f, dt);
             }
 
-            if (_shadowSr != null) _shadowSr.transform.localScale = Vector3.one * (1f - Rig.JumpHeight * 0.75f);
+            if (_shadowSr != null) _shadowSr.transform.localScale = Vector3.one * (Rig.transform.localScale.x * (1f - Rig.JumpHeight * 0.75f));
             Vector2 from = transform.position;
             ApplyRoomConstrainedMove(velocity * dt);
             // 动画用实际走出的距离驱动，顶着墙跑时脚不会空转
             Rig.Drive(((Vector2)transform.position - from) / dt);
+        }
+
+        // ---------------------------------------------------------------- 破洞
+        private static RoomController Room => DungeonGenerator.Instance != null && GameManager.Instance != null && GameManager.Instance.IsInRun ? DungeonGenerator.Instance.CurrentRoom : null;
+        private static Vector2 Foot(Vector2 body) => body + Vector2.down * RoomController.FootDrop;
+
+        /// <summary>翻滚距离按落点微调：差一点就能到对岸时多滚一点，差一点就冲进洞里时少滚一点。</summary>
+        private float Leap(Vector2 dir)
+        {
+            RoomController r = Room;
+            if (r == null) return 1f;
+            Vector2 at = Foot(transform.position);
+            float[] tries = { 0f, 0.25f, -0.25f, 0.5f, -0.5f, 0.75f, -0.75f, 1f, 1.25f, 1.5f };
+            foreach (float d in tries)
+            {
+                Vector2 to = at + dir * (DashDistance + d);
+                if (!r.HoleAt(to + dir * 0.12f) && !r.HoleAt(to - dir * 0.12f)) return (DashDistance + d) / DashDistance;
+            }
+            return 1f;
+        }
+
+        /// <summary>脚尖搭上了边，就站上去。</summary>
+        private bool Catch()
+        {
+            Vector2 pos = transform.position;
+            for (float r = 0.15f; r <= 0.62f; r += 0.15f)
+                for (int i = 0; i < 12; i++)
+                {
+                    float a = i * Mathf.PI / 6f;
+                    Vector2 to = pos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                    if (Room.HoleAt(Foot(to)) || DungeonGenerator.Instance.IsSolidAtWorld(to)) continue;
+                    transform.position = to;
+                    return true;
+                }
+            return false;
+        }
+
+        private void StartFall()
+        {
+            _fall = FallTime;
+            _moveVel = Vector2.zero;
+            _externalPush = Vector2.zero;
+            IsReloading = false;
+            if (_shadowSr != null) _shadowSr.enabled = false;
+            Rig.Sink(0f);
+            ProceduralAudioManager.Instance?.PlaySfx("hero_fall", 0.9f);
+        }
+
+        /// <summary>掉下去之后，从起跳时留下的残影那里回来，丢半颗心；只剩最后半颗时不再扣。</summary>
+        private void TickFall(float dt)
+        {
+            _fall -= dt;
+            Rig.Sink(Mathf.Clamp01(1f - _fall / FallTime));
+            if (_fall > 0f) return;
+            _fall = 0f;
+            transform.position = _ledge;
+            Rig.Sink(-1f);
+            Rig.PopIn();
+            if (_shadowSr != null) _shadowSr.enabled = true;
+            ParticleField.Sparks(_ledge, Vector2.up, 18, 180f, 6f, new Color(0.5f, 0.95f, 1f), 0.07f, 0.4f);
+            VfxManager.Instance?.SpawnShockwave(_ledge, 1.6f, 0.2f, new Color(0.45f, 0.92f, 1f), 0.28f, 0.12f);
+            ProceduralAudioManager.Instance?.PlaySfx("dash_phase", 0.8f, 0.8f);
+            if (CurrentHalfHearts > 1 || ArmorPlates > 0) TakeDamage(1);
+            else _mercyInvulnTimer = 1.25f;
         }
 
         /// <summary>翻滚位移曲线：0~1 的进度对应走完的比例，斜率在两端之间连续变化。</summary>
@@ -310,6 +385,8 @@ namespace CrucibleOfEchoes
 
             Vector2 aimDir = GetAimDirection();
             _dashDirection = moveInput.sqrMagnitude > 0.04f ? moveInput.normalized : aimDir;
+            _ledge = transform.position;
+            _leap = Leap(_dashDirection);
             Rig.BeginRoll(_dashDirection);
             ParticleField.Dust(transform.position + Vector3.down * 0.46f, -_dashDirection, 8, 38f, 3.0f, new Color(0.55f, 0.50f, 0.50f, 0.85f), 0.12f);
             CameraRig2D.Instance?.Kick(_dashDirection, 0.06f);
@@ -334,10 +411,13 @@ namespace CrucibleOfEchoes
                 transform.position = pos + delta;
                 return;
             }
+            // 走路会在洞边停住，只有翻滚能越过去
+            RoomController room = IsDashing ? null : Room;
+            if (room != null && room.HoleAt(Foot(pos))) room = null;
             Vector2 tryX = new Vector2(pos.x + delta.x, pos.y);
-            if (!dg.IsSolidAtWorld(tryX)) pos.x = tryX.x;
+            if (!dg.IsSolidAtWorld(tryX) && (room == null || !room.HoleAt(Foot(tryX)))) pos.x = tryX.x;
             Vector2 tryY = new Vector2(pos.x, pos.y + delta.y);
-            if (!dg.IsSolidAtWorld(tryY)) pos.y = tryY.y;
+            if (!dg.IsSolidAtWorld(tryY) && (room == null || !room.HoleAt(Foot(tryY)))) pos.y = tryY.y;
             transform.position = pos;
         }
 
@@ -469,7 +549,8 @@ namespace CrucibleOfEchoes
 
             int pellets = def.ProjectilesPerShot + _relicExtraPellets + (ActiveSynergy != null ? ActiveSynergy.BonusProjectiles : 0);
             int pierce = def.PierceCount + _relicExtraPierce;
-            int bounce = def.BounceCount + _relicExtraBounce + (ClassDef.Id == 2 ? 1 : 0);
+            // 普通子弹打到墙就没了。会弹的只有三种：弹射枪、弹射圣物、乐手踩在拍子上的那一发，最多弹两次
+            int bounce = Mathf.Min(2, def.BounceCount + _relicExtraBounce + (ClassDef.Id == 2 && _rhythmShotCounter % 4 == 0 ? 1 : 0));
             float crit = def.CritChance + _relicCritBonus + (_perfectReloadBuffTimer > 0f && ClassDef.Id == 0 ? 0.28f : 0f);
             bool homing = _relicHoming || def.Pattern == FirePattern.HomingSwarm;
             if (Skill.SureCrit) crit = 1f;
@@ -687,7 +768,7 @@ namespace CrucibleOfEchoes
                         ProjectileManager.Instance?.SpawnPlayerProjectile(
                             transform.position, new Vector2(Mathf.Cos(r), Mathf.Sin(r)),
                             18f, 16f * GetGlobalDamageMultiplier(), PayloadEffect.EchoRefract, Color.yellow,
-                            1, 1, true, FirePattern.HomingSwarm);
+                            1, 0, true, FirePattern.HomingSwarm);
                     }
                     break;
             }

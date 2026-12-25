@@ -315,6 +315,7 @@ namespace CrucibleOfEchoes
         public const int WallTop = 34;
         public const int Projectile = 45;
         public const int BeamAndVfx = 60;
+        public const int FoeShot = 80;      // 敌人的子弹压在所有特效和己方子弹上面，永远看得清
         public const int FloatingText = 95;
     }
 }
