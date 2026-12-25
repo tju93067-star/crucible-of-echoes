@@ -52,11 +52,17 @@ namespace CrucibleOfEchoes
 
         public static void SetOut()
         {
-            Now.Clear();
-            foreach (int v in Chosen) if (v >= 0 && v < All.Length) Now.Add((Vow)v);
+            Carry(Chosen);
         }
 
         public static void Clear() => Now.Clear();
+
+        /// <summary>接着打上一趟：背的是那一趟出发时的誓约，不是祭坛上现在立着的。</summary>
+        public static void Carry(List<int> vows)
+        {
+            Now.Clear();
+            foreach (int v in vows) if (v >= 0 && v < All.Length) Now.Add((Vow)v);
+        }
 
         /// <summary>测试用：直接背上这几条，不写进存档。</summary>
         public static void Try(params Vow[] vs) { Now.Clear(); foreach (Vow v in vs) Now.Add(v); }

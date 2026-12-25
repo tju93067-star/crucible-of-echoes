@@ -14,7 +14,8 @@ namespace CrucibleOfEchoes
 
         private RectTransform _rt;
         private LivingPortrait _scene;
-        private SlashMenu _menu;
+        private SlashMenu _menu, _fresh, _again; // 有没打完的一趟时，最上面多一项“继续”
+        private RectTransform _where;
         private Image _cover;
         private CanvasGroup _menuGroup;
         private bool _leaving;
@@ -36,8 +37,12 @@ namespace CrucibleOfEchoes
             // 立绘是独立画布，压在它上面的东西也各自独立一层
             RectTransform front = CrucibleUIBuilder.StretchRect("Front", rt);
             front.gameObject.AddComponent<Canvas>();
-            _menu = SlashMenu.Create(front, new Vector2(118f, -196f), 88f, 54, ("出征", Begin), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("退出", Quit));
-            _menuGroup = _menu.gameObject.AddComponent<CanvasGroup>();
+            RectTransform menus = CrucibleUIBuilder.StretchRect("Menus", front);
+            _menuGroup = menus.gameObject.AddComponent<CanvasGroup>();
+            _fresh = SlashMenu.Create(menus, new Vector2(118f, -196f), 88f, 54, ("出征", Begin), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("退出", Quit));
+            _again = SlashMenu.Create(menus, new Vector2(118f, -196f), 88f, 54, ("继续", Resume), ("出征", Begin), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("退出", Quit));
+            _where = _again.Attach(0, new Vector2(176f, 0f), new Vector2(220f, 84f));
+            _menu = _fresh;
             _cover = CrucibleUIBuilder.StretchRect("Cover", front).gameObject.AddComponent<Image>();
             _cover.raycastTarget = false;
         }
@@ -47,6 +52,11 @@ namespace CrucibleOfEchoes
             gameObject.SetActive(true);
             _leaving = false;
             _menuGroup.alpha = 1f;
+            RunSave left = RunSave.Now;
+            _menu = left != null ? _again : _fresh;
+            _fresh.gameObject.SetActive(left == null);
+            _again.gameObject.SetActive(left != null);
+            if (left != null) ShowWhere(left);
             _scene.Focus = Home;
             _scene.Show("title");
             _scene.Replay();
@@ -54,6 +64,30 @@ namespace CrucibleOfEchoes
             _menu.Restart(1.35f);
             StopAllCoroutines();
             StartCoroutine(Arrive());
+        }
+
+        /// <summary>“继续”旁边画出是谁、停在哪一层，不用读字。</summary>
+        private void ShowWhere(RunSave left)
+        {
+            RunSummary.Clear(_where);
+            RunSummary.Icon(_where, HeroArt.Body(left.Hero, 0, -1, false), new Vector2(-62f, 6f), new Vector2(74f, 82f));
+            RunSummary.Icon(_where, Resources.Load<Sprite>("UI/badge" + left.Chamber), new Vector2(22f, 0f), new Vector2(76f, 76f));
+        }
+
+        private void Resume()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            _menu.Active = false;
+            GameManager.Instance.ResumeRun();
+            StartCoroutine(GiveWay());
+        }
+
+        /// <summary>黑幕合拢、那一层搭好以后，标题画面才撤走。</summary>
+        private IEnumerator GiveWay()
+        {
+            while (!GameManager.Instance.IsInRun) yield return null;
+            gameObject.SetActive(false);
         }
 
         private void Sub(bool keys)
@@ -124,6 +158,7 @@ namespace CrucibleOfEchoes
                 yield return null;
             }
             HeroSelectScreen.Instance?.Open();
+            int layer = transform.GetSiblingIndex();
             transform.SetAsLastSibling();
             _scene.gameObject.SetActive(false);
             _menu.gameObject.SetActive(false);
@@ -136,6 +171,7 @@ namespace CrucibleOfEchoes
             _scene.gameObject.SetActive(true);
             _menu.gameObject.SetActive(true);
             GetComponent<Image>().enabled = true;
+            transform.SetSiblingIndex(layer); // 放回原来的层次，不然换层的黑幕会被标题盖住
             gameObject.SetActive(false);
         }
     }

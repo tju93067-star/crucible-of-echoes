@@ -757,7 +757,7 @@ namespace CrucibleOfEchoes
         }
 
         /// <summary>连着多少间没掉过红心，用来保底。</summary>
-        private static int _dryRooms;
+        public static int DryRooms;
 
         /// <summary>炉龙占着上边那面墙，铁闸挪到它身后。</summary>
         public void TuckTopGate()
@@ -775,7 +775,7 @@ namespace CrucibleOfEchoes
         private void DropHeart(Vector3 at, SupplySubType sub)
         {
             _props.Add(InteractableProp.CreateSupply(this, at, sub));
-            _dryRooms = 0;
+            DryRooms = 0;
         }
 
         /// <summary>清场：最后一下慢半拍，一圈光从它倒下的地方推到墙边，还在飞的敌弹跟着熄掉。</summary>
@@ -808,8 +808,8 @@ namespace CrucibleOfEchoes
             }
 
             PlayerController hurt = PlayerController.Instance;
-            _dryRooms++;
-            if (hurt != null && Random.value < Balance.HeartChance(hurt.CurrentHalfHearts, hurt.MaxHalfHearts, _dryRooms))
+            DryRooms++;
+            if (hurt != null && Random.value < Balance.HeartChance(hurt.CurrentHalfHearts, hurt.MaxHalfHearts, DryRooms))
                 DropHeart(WorldCenter + new Vector3(-1.5f, -0.6f, 0f), hurt.CurrentHalfHearts * 3 <= hurt.MaxHalfHearts ? SupplySubType.FullHeart : SupplySubType.HalfHeart);
 
             if (BossDoor) DropBreather(WorldCenter + Vector3.down * 1.7f);

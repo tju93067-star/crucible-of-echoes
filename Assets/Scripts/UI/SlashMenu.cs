@@ -8,7 +8,7 @@ namespace CrucibleOfEchoes
     /// <summary>标题和暂停共用的竖排菜单：选中的一项底下刷出一道墨痕。鼠标、方向键都能用。</summary>
     public class SlashMenu : MonoBehaviour
     {
-        private class Item { public RectTransform Rt, Slash; public Image SlashImg; public Text Label; public Action Act; public float On, In; }
+        private class Item { public RectTransform Rt, Slash; public Image SlashImg; public Text Label; public CanvasGroup Extra; public Action Act; public float On, In; }
 
         /// <summary>这一帧刚有菜单关闭：同一次按键不再触发别的界面。</summary>
         public static int ClosedFrame = -1;
@@ -52,6 +52,19 @@ namespace CrucibleOfEchoes
             _readyFrame = Time.frameCount + 1;
             foreach (Item it in _items) { it.On = 0f; it.In = 0f; }
             Paint(0f);
+        }
+
+        /// <summary>现在停在第几项。</summary>
+        public int Selected => _sel;
+
+        /// <summary>在某一项上挂点别的东西（图标之类），跟着它一起滑入。</summary>
+        public RectTransform Attach(int i, Vector2 at, Vector2 size)
+        {
+            RectTransform rt = CrucibleUIBuilder.CreateRect("Extra", _items[i].Rt, Left, Left, Left, at, size);
+            _items[i].Extra = rt.gameObject.AddComponent<CanvasGroup>();
+            _items[i].Extra.alpha = 0f;
+            _items[i].Extra.blocksRaycasts = false;
+            return rt;
         }
 
         public void Rename(int i, string label) => _items[i].Label.text = label;
@@ -106,6 +119,7 @@ namespace CrucibleOfEchoes
                 Color c = Color.Lerp(new Color(0.93f, 0.88f, 0.80f), new Color(0.09f, 0.055f, 0.10f), on);
                 it.Label.color = new Color(c.r, c.g, c.b, it.In);
                 it.Label.rectTransform.localScale = Vector3.one * (1f + 0.07f * on);
+                if (it.Extra != null) it.Extra.alpha = it.In;
             }
         }
     }

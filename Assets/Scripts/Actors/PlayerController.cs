@@ -208,6 +208,69 @@ namespace CrucibleOfEchoes
             RecalculateStatsAndSynergy();
         }
 
+        // ---------------------------------------------------------------- 存档
+        [System.Serializable] public class PackedGun { public int Id, Mag, Reserve, Forge; }
+
+        /// <summary>主角身上带着的一切。</summary>
+        [System.Serializable]
+        public class Pack
+        {
+            public int MaxHalf, Half, Armor, Junk, EchoShards, Gun, Relic = -1;
+            public float Cinder, RelicCharge, Damage = 1f, EchoTime;
+            public List<PackedGun> Guns = new List<PackedGun>();
+            public List<int> Relics = new List<int>(), Pets = new List<int>();
+
+            /// <summary>枪和法器都还认得出来，才算一份好档。</summary>
+            public bool Sound()
+            {
+                if (MaxHalf <= 0 || Half <= 0 || Guns.Count == 0) return false;
+                foreach (PackedGun g in Guns) if (WeaponCatalog.Get(g.Id).Id != g.Id) return false;
+                foreach (int r in Relics) if (RelicCatalog.Get(r).Id != r) return false;
+                return Relic < 0 || RelicCatalog.Get(Relic).Id == Relic;
+            }
+        }
+
+        public Pack PackUp()
+        {
+            var k = new Pack
+            {
+                MaxHalf = MaxHalfHearts, Half = CurrentHalfHearts, Armor = ArmorPlates, Junk = JunkCount, EchoShards = BonusEchoShards, Gun = ActiveWeaponIndex,
+                Relic = ActiveRelic != null ? ActiveRelic.Id : -1, Cinder = CinderCharge, RelicCharge = ActiveRelicCharge, Damage = BonusDamageMultiplier, EchoTime = BonusEchoDuration
+            };
+            foreach (WeaponRuntimeInstance w in Arsenal) k.Guns.Add(new PackedGun { Id = w.Def.Id, Mag = w.CurrentMag, Reserve = w.ReserveAmmo, Forge = w.ForgeUpgradeLevel });
+            foreach (RelicDefinition r in PassiveRelics) k.Relics.Add(r.Id);
+            foreach (FamiliarOrb f in _familiars) k.Pets.Add(f.TypeId);
+            return k;
+        }
+
+        /// <summary>照原样放回去。拿到法器时加的心、护甲和熵咒都已经在数里，不能再加一遍。</summary>
+        public void Unpack(Pack k)
+        {
+            MaxHalfHearts = k.MaxHalf;
+            CurrentHalfHearts = k.Half;
+            ArmorPlates = k.Armor;
+            JunkCount = k.Junk;
+            BonusEchoShards = k.EchoShards;
+            BonusEchoDuration = k.EchoTime;
+            BonusDamageMultiplier = k.Damage;
+            CinderCharge = k.Cinder;
+            Arsenal.Clear();
+            foreach (PackedGun g in k.Guns)
+            {
+                WeaponDefinition def = WeaponCatalog.Get(g.Id);
+                ProceduralAudioManager.Warm(def);
+                Arsenal.Add(new WeaponRuntimeInstance(def) { CurrentMag = g.Mag, ReserveAmmo = g.Reserve, ForgeUpgradeLevel = g.Forge });
+            }
+            ActiveWeaponIndex = Mathf.Clamp(k.Gun, 0, Arsenal.Count - 1);
+            PassiveRelics.Clear();
+            foreach (int r in k.Relics) PassiveRelics.Add(RelicCatalog.Get(r));
+            ActiveRelic = k.Relic < 0 ? null : RelicCatalog.Get(k.Relic);
+            ActiveRelicCharge = k.RelicCharge;
+            ClearFamiliars();
+            foreach (int t in k.Pets) AddFamiliarCompanion(t);
+            RecalculateStatsAndSynergy();
+        }
+
         private void Update()
         {
             if (GameManager.Instance == null || GameManager.Instance.IsPaused)

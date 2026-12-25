@@ -511,10 +511,41 @@ namespace CrucibleOfEchoes
             }
         }
 
-        /// <summary>第一次下去之前先挑难度，以后直接走；想换随时去设置里换。</summary>
+        /// <summary>踏上台阶或升降梯。第一次下去之前先挑难度，以后直接走；想换随时去设置里换。</summary>
         private void Descend(ChamberId to)
         {
             _stairTransitionTriggered = true;
+            if (GameManager.Instance.HasRunToResume) { AskWhichRun(to); return; }
+            SetOff(to);
+        }
+
+        /// <summary>上一趟还没走完：先问清楚，免得一脚踏下去把它冲掉。</summary>
+        private void AskWhichRun(ChamberId to)
+        {
+            _asking = true;
+            RunSave left = RunSave.Now;
+            HeroKit who = HeroRoster.Find(left.Hero);
+            string where = LoreAndClassesDatabase.GetChamberNameCn((ChamberId)left.Chamber);
+            where = where.Substring(where.LastIndexOf(' ') + 1); // 只留地名
+            GameHUD.Instance.OpenRpgDialogue("迷途老兵 · 铁叔", "初代拾烬远征队长", PixelArtFactory.GetHubNpcSprite("veteran", 0),
+                $"「{(who != null ? who.ShortName : "你")}上一趟还停在{where}。是接着走，还是从头来？从头来，那一趟就不作数了。」",
+                new List<DialogueChoiceOption>
+                {
+                    new DialogueChoiceOption
+                    {
+                        Label = "接着走", ButtonTint = CrucibleUIBuilder.EmberFill,
+                        OnSelect = () => { _asking = false; GameHUD.Instance.CloseDialogue(); GameManager.Instance.ResumeRun(); }
+                    },
+                    new DialogueChoiceOption
+                    {
+                        Label = "从头来", ButtonTint = CrucibleUIBuilder.SlateTrim,
+                        OnSelect = () => { _asking = false; GameHUD.Instance.CloseDialogue(); SetOff(to); }
+                    }
+                }, "npc_veteran");
+        }
+
+        private void SetOff(ChamberId to)
+        {
             if (Difficulty.Chosen) { GameManager.Instance.TriggerHubToDungeonTransition(to); return; }
             _asking = true;
             var choices = new List<DialogueChoiceOption>();

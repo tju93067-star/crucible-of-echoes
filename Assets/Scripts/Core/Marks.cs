@@ -95,6 +95,18 @@ namespace CrucibleOfEchoes
             if (d.Id == Mark.Shell) p.AddArmor(2);
         }
 
+        /// <summary>接着打上一趟：炉印照原样回来，拿到时的一次性效果已经算在主角身上了。</summary>
+        public static void Recall(List<int> ids)
+        {
+            Clear();
+            foreach (int id in ids)
+            {
+                if (id < 0 || id >= All.Length || On[id]) continue;
+                On[id] = true;
+                Owned.Add(All[id]);
+            }
+        }
+
         /// <summary>抽几枚没拿过的，至少来自两种花色；已经有的花色稍微容易再出现，好凑成一套。</summary>
         public static List<MarkDefinition> Roll(int count)
         {

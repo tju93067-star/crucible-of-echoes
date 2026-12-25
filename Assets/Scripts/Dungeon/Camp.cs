@@ -84,6 +84,8 @@ namespace CrucibleOfEchoes
         private static readonly List<int> Met = new List<int>(); // 这一趟见过谁，按先后
         public static void Forget() => Met.Clear();
         public static int MetCount => Met.Count;
+        public static List<int> Seen => new List<int>(Met);
+        public static void Recall(List<int> met) { Met.Clear(); Met.AddRange(met); }
 
         /// <summary>这回轮到谁：不会是你自己；先挑见得最少的。</summary>
         private static int Who()

@@ -16,7 +16,7 @@ namespace CrucibleOfEchoes
         private LivingPortrait _living;
         private SlashMenu _runMenu, _hubMenu, _menu;
         private Image _slashA, _slashB;
-        private Text _sealLine, _title, _kills, _time, _coins;
+        private Text _sealLine, _leaveLine, _title, _kills, _time, _coins;
         private float _age;
         private int _readyFrame;
         private CanvasGroup _group;
@@ -41,7 +41,8 @@ namespace CrucibleOfEchoes
             _title.font = CrucibleUIBuilder.GetTitleFont();
             _title.lineSpacing = 1f;
 
-            _runMenu = SlashMenu.Create(rt, new Vector2(118f, -110f), 88f, 50, ("继续", Resume), ("图鉴", Codex), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("放弃远征", GiveUp));
+            _runMenu = SlashMenu.Create(rt, new Vector2(118f, -84f), 78f, 48, ("继续", Resume), ("图鉴", Codex), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("回到标题", LeaveRun), ("放弃远征", GiveUp));
+            _leaveLine = CrucibleUIBuilder.CreateText("LeaveLine", _runMenu.transform, "", 24, new Color(0.80f, 0.75f, 0.72f), TextAnchor.MiddleLeft, FontStyle.Normal, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(18f, -8f), new Vector2(560f, 36f));
             _hubMenu = SlashMenu.Create(rt, new Vector2(118f, -110f), 88f, 50, ("继续", Resume), ("图鉴", Codex), ("设置", () => Sub(false)), ("按键", () => Sub(true)), ("回到标题", ToTitle));
 
             _run = CrucibleUIBuilder.CreateRect("Run", rt, Mid, Mid, Mid, new Vector2(330f, -20f), new Vector2(1080f, 800f));
@@ -129,6 +130,13 @@ namespace CrucibleOfEchoes
             SettingsPanel.Open(keys, () => { _menu.Active = true; _group.alpha = 1f; });
         }
 
+        /// <summary>歇一会儿：这一趟留着，标题画面上能接着打。</summary>
+        private void LeaveRun()
+        {
+            Close();
+            GameManager.Instance.LeaveForTitle();
+        }
+
         private void GiveUp()
         {
             Close();
@@ -156,6 +164,8 @@ namespace CrucibleOfEchoes
             for (int i = 0; _run.gameObject.activeSelf && i < _seals.childCount && i < Marks.Owned.Count; i++)
                 if (RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_seals.GetChild(i), Input.mousePosition, null)) tip = Marks.Owned[i].NameCn + "：" + Marks.Owned[i].Text;
             if (_sealLine.text != tip) _sealLine.text = tip;
+            string leave = _menu != _runMenu ? "" : _runMenu.Selected == 4 ? "这一趟会留着，下次从这一层的入口接着打" : _runMenu.Selected == 5 ? "这一趟就此结束，不能再接着打" : "";
+            if (_leaveLine.text != leave) _leaveLine.text = leave;
             if (_poster.gameObject.activeSelf) _living.Look = GameHUD.PointerLook();
             if (!SettingsPanel.IsOpen && _menu.Active && Time.frameCount > _readyFrame && SlashMenu.ClosedFrame != Time.frameCount && Keys.Down(KeyCode.Escape)) Close();
         }

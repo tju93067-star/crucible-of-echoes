@@ -8,6 +8,7 @@ namespace CrucibleOfEchoes
     public class PersistentSaveData
     {
         public int SoulCinders = 25;
+        public int FloorCinders;                     // 其中有多少是在还没走完的这一层挣的；从这层重打时要退回去
         public int TotalRuns;
         public int TotalVictories;
         public int MetaVitalityLevel;
@@ -219,30 +220,8 @@ namespace CrucibleOfEchoes
 
         private void StartNewRunInternal(int classIndex, ChamberId entryChamber)
         {
-            SelectedClassIndex = Mathf.Clamp(classIndex, 0, LoreAndClassesDatabase.Classes.Count - 1);
-            SanctuaryHubController.Instance?.ClearHub();
-
             SaveData.TotalRuns++;
-            RunKills = 0;
-            RunCinders = 0;
-            TestRun = false;
-            RunRoute.Clear();
-            RunRoute.Add(entryChamber);
-            RunBosses.Clear();
-            BossesMet.Clear();
-            Marks.Clear();
-            Camp.Forget();
-            GunPairs.Clear();
-            RunMemory.Clear();
-            Ending.Forget();
-            Vows.SetOut();
-            CameraRig2D.Instance?.Focus(null);
-            RunElapsedSeconds = 0f;
-            IsPaused = false;
-            State = AppScreenState.InDungeonRun;
-            CurrentChamber = entryChamber;
-
-            EnsurePlayerExistsAndInitialized(SelectedClassIndex);
+            SetOut(classIndex, entryChamber);
 
             // 兑现主城 NPC 剧情祝福与誓约！
             if (SanctuaryHubController.Instance != null)
@@ -267,9 +246,98 @@ namespace CrucibleOfEchoes
                 else hero.ArmorPlates = Mathf.Max(0, hero.ArmorPlates - 2); // 零号只有一颗心，改扣护甲
             }
 
+            RunSave.BeforeFloor();
             DungeonGenerator.Instance.GenerateChamber(CurrentChamber);
-            GameHUD.Instance?.ShowBanner($"{LoreAndClassesDatabase.GetChamberNameCn(CurrentChamber)} — {LoreAndClassesDatabase.GetChamberSubtitleCn(CurrentChamber)}", new Color(1f, 0.84f, 0.35f));
+            GreetFloor();
+            KeepRun();
+        }
+
+        /// <summary>有没有走到一半的远征。</summary>
+        public bool HasRunToResume => RunSave.Now != null;
+
+        /// <summary>从上次存下的那一层入口接着打。</summary>
+        public void ResumeRun()
+        {
+            RunSave s = RunSave.Now;
+            if (s == null) return;
+            ChamberId at = (ChamberId)s.Chamber;
+            ProceduralAudioManager.Instance?.PlaySfx("dash_phase", 0.9f, 0.82f);
+            Action swap = () => ResumeRunInternal(s);
+            if (GameHUD.Instance != null) GameHUD.Instance.PlaySceneTransition(s.Chamber, LoreAndClassesDatabase.GetChamberNameCn(at), LoreAndClassesDatabase.GetChamberSubtitleCn(at), swap);
+            else swap();
+        }
+
+        private void ResumeRunInternal(RunSave s)
+        {
+            SetOut(s.Hero, (ChamberId)s.Chamber);
+            s.Restore(this);
+            DungeonGenerator.Instance.GenerateChamber(CurrentChamber);
+            GreetFloor();
+        }
+
+        private void GreetFloor() => GameHUD.Instance?.ShowBanner($"{LoreAndClassesDatabase.GetChamberNameCn(CurrentChamber)} — {LoreAndClassesDatabase.GetChamberSubtitleCn(CurrentChamber)}", new Color(1f, 0.84f, 0.35f));
+
+        /// <summary>刚踏进新的一层：存档，这之前挣的星烬都算落袋了。</summary>
+        private void KeepRun()
+        {
+            RunSave.Keep(this);
+            SaveData.FloorCinders = 0;
             SaveProgress();
+        }
+
+        /// <summary>这一趟有了结果，不能再接着打。</summary>
+        private void DropRun()
+        {
+            RunSave.Clear();
+            SaveData.FloorCinders = 0;
+        }
+
+        /// <summary>走到一半回标题：这一层以后从头打，在这一层挣的星烬也退回去。</summary>
+        public void LeaveForTitle()
+        {
+            RefundFloor();
+            SaveProgress();
+            EnterWalkableSanctuaryImmediate();
+            TitleScreen.Instance?.Open();
+        }
+
+        private void RefundFloor()
+        {
+            SaveData.SoulCinders = Mathf.Max(0, SaveData.SoulCinders - SaveData.FloorCinders);
+            SaveData.FloorCinders = 0;
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (IsInRun && !TestRun) SaveProgress(); // 直接关掉窗口，这一层点亮的图鉴也要留住
+        }
+
+        /// <summary>出发前把上一趟的痕迹清干净，主角按职业重新装备。新开一趟和接着打都从这里走。</summary>
+        private void SetOut(int classIndex, ChamberId entryChamber)
+        {
+            SelectedClassIndex = Mathf.Clamp(classIndex, 0, LoreAndClassesDatabase.Classes.Count - 1);
+            SanctuaryHubController.Instance?.ClearHub();
+
+            RunKills = 0;
+            RunCinders = 0;
+            TestRun = false;
+            RunRoute.Clear();
+            RunRoute.Add(entryChamber);
+            RunBosses.Clear();
+            BossesMet.Clear();
+            Marks.Clear();
+            Camp.Forget();
+            GunPairs.Clear();
+            RunMemory.Clear();
+            Ending.Forget();
+            Vows.SetOut();
+            CameraRig2D.Instance?.Focus(null);
+            RunElapsedSeconds = 0f;
+            IsPaused = false;
+            State = AppScreenState.InDungeonRun;
+            CurrentChamber = entryChamber;
+
+            EnsurePlayerExistsAndInitialized(SelectedClassIndex);
         }
 
         private void EnsurePlayerExistsAndInitialized(int classIndex)
@@ -304,11 +372,12 @@ namespace CrucibleOfEchoes
                 if (PlayerController.Instance != null && PlayerController.Instance.ClassDef.Id == 9)
                     PlayerController.Instance.UpgradeCurrentWeaponAtAnvil();
 
+                RunSave.BeforeFloor();
                 DungeonGenerator.Instance.GenerateChamber(CurrentChamber);
                 Marks.NewFloor();
                 GameHUD.Instance?.ShowBanner($"{title} — {sub}",
                     enterSecretBranch ? new Color(0.95f, 0.48f, 1f) : new Color(0.45f, 0.92f, 1f));
-                SaveProgress();
+                KeepRun();
             };
 
             if (GameHUD.Instance != null)
@@ -349,6 +418,7 @@ namespace CrucibleOfEchoes
         public void TriggerCampaignVictory()
         {
             State = AppScreenState.RunVictory;
+            DropRun();
             if (!TestRun) SaveData.TotalVictories++;
             int before = Vows.Best(SelectedClassIndex);
             if (!TestRun) Vows.Triumph(SelectedClassIndex);
@@ -362,6 +432,7 @@ namespace CrucibleOfEchoes
         public void TriggerPlayerDefeat()
         {
             State = AppScreenState.RunDefeat;
+            DropRun();
             RunMemory.Keep(this, false);
             PlayerController p = PlayerController.Instance;
             if (p != null)
@@ -380,6 +451,7 @@ namespace CrucibleOfEchoes
 
         public void ReturnToSanctuary()
         {
+            if (IsInRun) DropRun(); // 半路放弃
             SaveProgress();
             if (GameHUD.Instance != null)
             {
@@ -407,6 +479,7 @@ namespace CrucibleOfEchoes
             if (TestRun && State != AppScreenState.TitleSanctuary) return;
             if (State != AppScreenState.TitleSanctuary && amount > 0) amount = Mathf.CeilToInt(amount * Difficulty.Reward * Vows.Reward);
             SaveData.SoulCinders += amount;
+            if (IsInRun) SaveData.FloorCinders += amount;
             if (State != AppScreenState.TitleSanctuary) RunCinders += amount;
             VfxManager.Instance?.SpawnFloatingText(
                 PlayerController.Instance != null ? PlayerController.Instance.transform.position : Vector3.zero,
@@ -458,6 +531,7 @@ namespace CrucibleOfEchoes
             {
                 PersistentSaveData loaded = JsonUtility.FromJson<PersistentSaveData>(PlayerPrefs.GetString(SavePrefKey));
                 if (loaded != null) SaveData = loaded;
+                RefundFloor(); // 上次是打到一半关掉的
                 if (HeroRoster.Find(SaveData.LastHeroId) != null) SelectedClassIndex = SaveData.LastHeroId;
             }
             catch
