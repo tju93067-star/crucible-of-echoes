@@ -1028,7 +1028,7 @@ namespace CrucibleOfEchoes
 
         public void TakeDamage(int halfHearts)
         {
-            if (IsInvulnerable || CurrentHalfHearts <= 0) return;
+            if (IsInvulnerable || CurrentHalfHearts <= 0 || Ending.Pending) return;
 
             _mercyInvulnTimer = 1.25f;
             if (DungeonGenerator.Instance?.CurrentRoom != null)

@@ -73,6 +73,7 @@ namespace CrucibleOfEchoes
         {
             GameManager gm = GameManager.Instance;
             if (TitleScreen.IsOpen) return "title";
+            if (Ending.IsOpen || Ending.Pending) return Ending.Picked == Ending.Way.Fire ? "hub" : "title";
             if (gm == null || !gm.IsInRun) return "hub";
             string floor = FloorThemes[Mathf.Clamp((int)gm.CurrentChamber, 0, FloorThemes.Length - 1)];
             return BossController.ActiveBosses.Count > 0 ? floor + "_boss" : floor;

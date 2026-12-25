@@ -32,7 +32,7 @@ namespace CrucibleOfEchoes
 
         public bool IsDialogueOpen => (_dialogueRoot != null && _dialogueRoot.activeSelf) || HeroSelectScreen.IsOpen || BossIntro.IsOpen || MenuOpen || ChapterCard.IsOpen;
         /// <summary>标题、暂停、设置任意一个开着。</summary>
-        public static bool MenuOpen => TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen;
+        public static bool MenuOpen => TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || Ending.IsOpen;
         public bool IsSceneTransitioning => ChapterCard.IsOpen;
 
         public bool IsPointerOverInteractiveOverlay =>
@@ -330,6 +330,7 @@ namespace CrucibleOfEchoes
             PairClash.Create(_canvas.transform);
             MarkPicker.Create(_canvas.transform);
             VowPage.Create(_canvas.transform);
+            Ending.Create(_canvas.transform);
             PauseMenu.Create(_canvas.transform);
             TitleScreen.Create(_canvas.transform);
             SettingsPanel.Create(_canvas.transform);

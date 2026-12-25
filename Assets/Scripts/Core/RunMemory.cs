@@ -15,6 +15,7 @@ namespace CrucibleOfEchoes
         public string Killer = "";
         public int KillerBoss = -1, KillerMob = -1;
         public int Coins, Vows;
+        public int Ending;              // 凯旋时选了哪条路：1 重燃，2 开门
         public string Pair = "";
         public List<string> Heard = new List<string>(); // 已经跟你说过的人
     }
@@ -53,18 +54,20 @@ namespace CrucibleOfEchoes
             {
                 Run = gm.SaveData.TotalRuns, Won = won, Stop = Mathf.Max(0, gm.RunRoute.Count - 1), Chamber = (int)gm.CurrentChamber,
                 Killer = won ? "" : HurtName, KillerBoss = won ? -1 : HurtBoss, KillerMob = won ? -1 : HurtMob,
-                Coins = gm.CrucibleShards, Vows = Vows.Degree, Pair = pair != null ? pair.NameCn : ""
+                Coins = gm.CrucibleShards, Vows = Vows.Degree, Ending = won ? (int)CrucibleOfEchoes.Ending.Picked : 0, Pair = pair != null ? pair.NameCn : ""
             };
         }
 
         // ------------------------------------------------------------ 圣所里的人怎么说
-        private class Talk { public string[] Win, Boss, Mob, Early, Deep, Pair, Coins, Lose, Vows; }
+        private class Talk { public string[] Win, Boss, Mob, Early, Deep, Pair, Coins, Lose, Vows, Fire, Door; }
 
         private static readonly Dictionary<string, Talk> Lines = new Dictionary<string, Talk>
         {
             ["npc_blacksmith"] = new Talk
             {
-                Win = new[] { "炉门开了？……婆婆眼睛进灰了。来，枪给我，擦亮了再还你。", "走到底又走回来。这才叫活儿干完了。" },
+                Win = new[] { "走到底又走回来。这才叫活儿干完了。来，枪给我，擦亮了再还你。" },
+                Fire = new[] { "火是旺了。……那十二把锁，也是我打的。今晚的活儿，婆婆不想干了。", "灯都亮着，你倒低着头。坐，茶是热的。" },
+                Door = new[] { "炉门开了？……婆婆眼睛进灰了。我打的那把钥匙，到底用上了。", "徒弟瘦了。骂他两句，他还笑。……谢谢你。" },
                 Boss = new[] { "栽在{k}手里？它左边有条缝，当年我没焊严。往那儿打。", "{k}脾气硬，得熬着打。你一急，它就赢了。" },
                 Mob = new[] { "让{k}给放倒了？别跟外人说枪是我打的。", "{k}啊。铁会累，人也会。先坐下。" },
                 Early = new[] { "这么快就回来了？茶还是烫的。" },
@@ -74,6 +77,8 @@ namespace CrucibleOfEchoes
             ["npc_chronicler"] = new Talk
             {
                 Win = new[] { "这一页我来回摸了三遍。上面写着：回来了。", "名册上划掉的名字，今晚少了一个。" },
+                Fire = new[] { "三千六百一十二个名字，我又抄了一遍。抄一遍，他们就多睡一晚。", "史官只记事，不评对错。……今天这一页，我空着。" },
+                Door = new[] { "名册轻了。名字自己走了出去，我一个都没拦。", "名册后头又多出一页，墨还没干。底下，还有人在等。" },
                 Boss = new[] { "今日记：止于{f}，因{k}。字我刻得浅，你还能改。" },
                 Mob = new[] { "“为{k}所伤。”……要不要我写成“力战群敌”？" },
                 Early = new[] { "刚提笔，你就写完了。" },
@@ -83,6 +88,8 @@ namespace CrucibleOfEchoes
             ["npc_merchant"] = new Talk
             {
                 Win = new[] { "客官活着回来了！那……押你回不来的那笔，我可亏大了。", "恭喜恭喜！凯旋酒一杯，记你账上。" },
+                Fire = new[] { "灯油降价，大喜！……门里那份干粮，我照旧送。别问，亏本买卖。", "生意好得很。就是夜里，老觉得有人在门那头叠包袱皮。" },
+                Door = new[] { "客官！一下来了三千多口人，干粮全卖光了！……不收钱。今天不收钱。", "他们把包袱皮都还我了。叠得整整齐齐，三千张。" },
                 Boss = new[] { "听说{k}又赚了一条命。它怎么不上我这儿进货？" },
                 Mob = new[] { "{k}？那玩意儿我论斤收的呀，客官。" },
                 Early = new[] { "刚出门就回来，鞋底都没磨着，划算。" },
@@ -93,6 +100,8 @@ namespace CrucibleOfEchoes
             ["npc_priestess"] = new Talk
             {
                 Win = new[] { "路走通了。还想再深一点，就来盖一枚印，我替你看着。", "今晚，花和叶碰上了。只有一会儿。" },
+                Fire = new[] { "火很暖。妹妹的心跳还在里面，一下，一下。她没有怪你。", "我又替她添了一夜的灯。你也睡吧。" },
+                Door = new[] { "紫焰灭了。因为她就站在我身后。……花和叶，碰上了。", "妹妹问，是谁开的门。我说，是个走路很急的人。" },
                 Boss = new[] { "{k}念了你的名字，念错了一个字。它还不认识你。" },
                 Mob = new[] { "连{k}都碰了你。夜里我给你留一盏灯。" },
                 Early = new[] { "酒还没倒满。不急，再来。" },
@@ -101,7 +110,9 @@ namespace CrucibleOfEchoes
             },
             ["npc_veteran"] = new Talk
             {
-                Win = new[] { "点名！……到了。都到了。好样的。", "我守了这么多年的门，头一回看见有人从里面走出来。" },
+                Win = new[] { "我守了这么多年的门，头一回看见有人走到底又走回来。" },
+                Fire = new[] { "门又关上了。那十一个人，还在里头应门。我接着守。", "火暖和。……可站岗的人，不该觉得暖和。" },
+                Door = new[] { "点名！……十一个，到了十一个。好样的。都是好样的。", "守了这么多年的门，头一回看见有人从里面走出来。" },
                 Boss = new[] { "{k}那一招我也挨过。看它抬手，就往它怀里滚，别往外跑。", "输给{k}，不丢人。我那队人，一个照面都没撑过去。" },
                 Mob = new[] { "让{k}摸到身后了吧？队里教的头一条：别背对着门。" },
                 Early = new[] { "第一层就躺下，不丢人。我当年是在门口摔的。" },
@@ -110,16 +121,18 @@ namespace CrucibleOfEchoes
             ["npc_tinker"] = new Talk
             {
                 Win = new[] { "叮！到站！……哎呀，头一回有人坐回程！", "俺就说这梯子稳吧！上来下去都稳！" },
+                Fire = new[] { "俺梯子又空着上来了，还是多一个人的分量。你说……是谁在坐？", "灯亮堂了，俺修梯子不用举火把了。……可俺还是想举着。" },
+                Door = new[] { "满员！俺这梯子头一回满员！一趟一趟拉，拉到天亮！", "三千多人坐俺的梯子，没一个嫌它响！" },
                 Boss = new[] { "{k}是吧？俺把梯子调快点，下回你早点去找它算账。" },
                 Mob = new[] { "{k}干的？俺拿油枪滋它！" },
                 Early = new[] { "俺梯子还没停稳呢，你就上来了。" },
                 Deep = new[] { "{f}？那截钢缆，俺都没敢去看过！" }
             },
-            ["hero_0"] = new Talk { Win = new[] { "炉子那头……师父说什么没有？" }, Lose = new[] { "{k}？下回我去，顺手拆了它。", "胳膊借你？算了，焊死了，拆不下来。" } },
-            ["hero_1"] = new Talk { Win = new[] { "今晚多了一颗星。我数了两遍。" }, Lose = new[] { "我算到你会碰上{k}。没算到你不躲。" } },
-            ["hero_2"] = new Talk { Win = new[] { "这一曲，收得漂亮。" }, Lose = new[] { "你倒下那一拍，正好踩在{k}的鼓点上。先练耳朵吧。" } },
-            ["hero_4"] = new Talk { Win = new[] { "把手给我。……脉是稳的。真好。" }, Lose = new[] { "{k}留的伤，得用冷的敷。坐下。" } },
-            ["hero_5"] = new Talk { Win = new[] { "记录：你回来了。花状态：开了一朵。" }, Lose = new[] { "分析对象：{k}。建议：不要站在它前面。" } }
+            ["hero_0"] = new Talk { Win = new[] { "炉子那头……师父说什么没有？" }, Fire = new[] { "火接着烧，师父接着敲。……三轻一重，我听得见。" }, Door = new[] { "师父出来了。头一句话，是骂我锤子拿反了。" }, Lose = new[] { "{k}？下回我去，顺手拆了它。", "胳膊借你？算了，焊死了，拆不下来。" } },
+            ["hero_1"] = new Talk { Win = new[] { "今晚多了一颗星。我数了两遍。" }, Fire = new[] { "星图上那个数字没变。还是：全部。" }, Door = new[] { "天上多了三千六百一十二盏灯。我数了两遍。" }, Lose = new[] { "我算到你会碰上{k}。没算到你不躲。" } },
+            ["hero_2"] = new Talk { Win = new[] { "这一曲，收得漂亮。" }, Fire = new[] { "这一曲收得漂亮。漂亮得我有点睡不着。" }, Door = new[] { "听见没有？这回没人喊疼。是在唱歌。" }, Lose = new[] { "你倒下那一拍，正好踩在{k}的鼓点上。先练耳朵吧。" } },
+            ["hero_4"] = new Talk { Win = new[] { "把手给我。……脉是稳的。真好。" }, Fire = new[] { "他们还在睡。我每天去门口，把一次脉。" }, Door = new[] { "病人全醒了。药不够，手也不够。……真好。" }, Lose = new[] { "{k}留的伤，得用冷的敷。坐下。" } },
+            ["hero_5"] = new Talk { Win = new[] { "记录：你回来了。花状态：开了一朵。" }, Fire = new[] { "指令未更改。本机在门口加放了一盆花。" }, Door = new[] { "记录：访客三千六百一十二名。花不够分。正在种。" }, Lose = new[] { "分析对象：{k}。建议：不要站在它前面。" } }
         };
 
         /// <summary>这个人对上一趟还没说过的那句话；说过了或没什么可说就返回 null。</summary>
@@ -129,7 +142,9 @@ namespace CrucibleOfEchoes
             if (r == null || r.Run <= 0 || key == null || r.Heard.Contains(key) || !Lines.TryGetValue(key, out Talk t)) return null;
             string[] pick = null;
             bool named = !string.IsNullOrEmpty(r.Killer);
-            if (t.Vows != null && r.Vows > 0) pick = t.Vows;
+            if (r.Won && r.Ending == 2 && t.Door != null) pick = t.Door; // 选了哪条路，比什么都要紧
+            else if (r.Won && r.Ending == 1 && t.Fire != null) pick = t.Fire;
+            else if (t.Vows != null && r.Vows > 0) pick = t.Vows;
             else if (r.Won) pick = t.Pair != null && r.Pair != "" && r.Run % 2 == 0 ? t.Pair : t.Win;
             else if (t.Lose != null) pick = named ? t.Lose : null;
             else if (t.Coins != null && r.Coins >= 150) pick = t.Coins;

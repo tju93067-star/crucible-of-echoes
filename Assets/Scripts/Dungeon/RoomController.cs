@@ -752,7 +752,7 @@ namespace CrucibleOfEchoes
 
             if (Chamber == ChamberId.MyriadCrucibleCore)
             {
-                GameManager.Instance?.TriggerCampaignVictory();
+                Ending.Begin(); // 炉门前先选一条路，再收场
                 return;
             }
 

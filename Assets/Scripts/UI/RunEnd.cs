@@ -13,12 +13,18 @@ namespace CrucibleOfEchoes
         private static readonly Color Cream = new Color(0.98f, 0.94f, 0.86f);
         private const float Cx = 340f;
 
+        /// <summary>选了重燃时说的话；开门时用下面那句。</summary>
+        private static readonly Dictionary<int, string> FireLines = new Dictionary<int, string>
+        {
+            [0] = "灯都亮了。……里头还在敲。", [1] = "星星很亮。我没敢数。", [2] = "一个音都没错。可惜了。", [4] = "回暖了，整整两度。他们还在睡。", [5] = "炉温正常。本机申请：明天再来。"
+        };
+
         private static readonly Dictionary<int, (string Win, string Lose)> Lines = new Dictionary<int, (string, string)>
         {
             [0] = ("三轻一重。师父，这回我没松手。", "手还没松呢。歇口气，再来。"),
             [1] = ("少掉的那些星星，今晚又亮了。", "这一步算错了。再算一遍。"),
             [2] = ("最后那个音，对上了。", "弦断了。换一根，从头来。"),
-            [4] = ("回暖了。整整两度。", "别担心，我给自己留了一瓶。"),
+            [4] = ("都醒了。一个都没少。", "别担心，我给自己留了一瓶。"),
             [5] = ("指令 0002 执行完毕：门已开。", "本机离线片刻。请代为浇花。")
         };
 
@@ -140,19 +146,21 @@ namespace CrucibleOfEchoes
 
             PlayerController p = PlayerController.Instance;
             HeroKit kit = HeroRoster.Find(p != null && p.ClassDef != null ? p.ClassDef.Id : 0) ?? HeroRoster.Kits[0];
-            Color main = win ? new Color(0.98f, 0.62f, 0.20f) : new Color(0.42f, 0.36f, 0.66f);
+            bool door = win && Ending.Picked == Ending.Way.Door, asked = win && Ending.Picked != Ending.Way.None;
+            Color main = door ? new Color(0.34f, 0.62f, 0.86f) : win ? new Color(0.98f, 0.62f, 0.20f) : new Color(0.42f, 0.36f, 0.66f);
             Color hero = Color.Lerp(kit.Theme, main, 0.35f);
             _glow.color = new Color(hero.r, hero.g, hero.b, win ? 0.42f : 0.20f);
             _slashB.color = win ? hero : Color.Lerp(hero, new Color(0.2f, 0.18f, 0.3f), 0.6f);
             _titleSlash.color = main;
             _film.color = win ? Color.clear : new Color(0.05f, 0.04f, 0.13f, 0.74f);
-            _title.text = win ? "母炉重燃" : "余烬黯灭";
+            _title.text = door ? "炉门大开" : win ? "母炉重燃" : "余烬黯灭";
             _title.color = win ? Cream : new Color(0.80f, 0.78f, 0.90f);
             string line = Lines.TryGetValue(kit.ClassId, out var l) ? (win ? l.Win : l.Lose) : "";
+            if (asked && !door && FireLines.TryGetValue(kit.ClassId, out string fire)) line = fire;
             _living.Show($"hero_{kit.ClassId}");
 
             // 先让场上的最后一幕演完
-            for (float t = 0f; t < (win ? 2.3f : 2.1f); t += GameFeel.RealDt) yield return null;
+            for (float t = 0f; t < (asked ? 0.1f : win ? 2.3f : 2.1f); t += GameFeel.RealDt) yield return null;
             _all.blocksRaycasts = true;
             ProceduralAudioManager.Instance?.PlaySfx("echo_pulse", 0.6f, win ? 1.1f : 0.7f);
 

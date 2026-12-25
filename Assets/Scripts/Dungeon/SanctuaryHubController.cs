@@ -234,10 +234,10 @@ namespace CrucibleOfEchoes
             fireGo.transform.SetParent(_hubRoot);
             fireGo.transform.position = new Vector3(0f, 1.3f, 0f);
             _bonfireSr = fireGo.AddComponent<SpriteRenderer>();
-            SpriteLoop.Play(_bonfireSr, "bonfire", 9f);
+            SpriteLoop.Play(_bonfireSr, HubMood.Now == Ending.Way.Door ? "bonfire_door" : "bonfire", 9f);
             _bonfireSr.sortingOrder = SortingOrders.Prop + 1;
             MarkSolidWorldPos(new Vector2(0f, 0.6f));
-            AtmosphereController.AddFire(fireGo.transform, new Vector3(0f, 1.0f, 0f), new Color(1f, 0.62f, 0.28f), 9f, 0.8f);
+            HubMood.Kindle(_bonfireSr, _hubRoot); // 火有多旺，看你上次凯旋选了什么
 
             CreateWorldSignpost(new Vector3(0f, 2.0f, 0f), "🔥 拾烬圣所 · 不灭炉心", new Color(1f, 0.84f, 0.36f));
 

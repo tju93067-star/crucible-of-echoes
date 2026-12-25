@@ -23,6 +23,8 @@ namespace CrucibleOfEchoes
         public List<int> BossesBeaten = new List<int>();
         public List<int> Vows = new List<int>();     // 立在祭坛上的誓约
         public List<int> BestVows = new List<int>(); // 按主角编号，凯旋过的最高度数；-1 是没有
+        public List<int> Endings = new List<int>();  // 按主角编号，走过哪几条路（按位记）
+        public int World;                            // 最近一次凯旋选的路，圣所照着它变样
         public List<int> WornInks = new List<int>(); // 按主角编号，穿第几套墨色
         public RunRecord Last = new RunRecord();
     }
@@ -99,7 +101,7 @@ namespace CrucibleOfEchoes
                 return;
 
             if (BossIntro.IsOpen) return; // 亮相时按任意键都是跳过
-            if (TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || SlashMenu.ClosedFrame == Time.frameCount) return;
+            if (TitleScreen.IsOpen || PauseMenu.IsOpen || SettingsPanel.IsOpen || MarkPicker.IsOpen || VowPage.IsOpen || Ending.IsOpen || SlashMenu.ClosedFrame == Time.frameCount) return;
 
             if (Keys.Down(KeyCode.Escape))
             {
@@ -148,6 +150,7 @@ namespace CrucibleOfEchoes
                 : Vector3.zero;
             PlayerController.Instance.transform.position = spawn;
             Vows.Clear(); // 誓约只管在下面的时候
+            if (Ending.Pending) Ending.Forget();
             CameraRig2D.Instance?.Focus(null); // 倒下时镜头盯着主角倒地的地方，回来要松开
             if (CameraRig2D.Instance != null)
                 CameraRig2D.Instance.transform.position = new Vector3(spawn.x, spawn.y, -10f);
@@ -216,6 +219,7 @@ namespace CrucibleOfEchoes
             Marks.Clear();
             GunPairs.Clear();
             RunMemory.Clear();
+            Ending.Forget();
             Vows.SetOut();
             CameraRig2D.Instance?.Focus(null);
             RunElapsedSeconds = 0f;
@@ -335,6 +339,7 @@ namespace CrucibleOfEchoes
             if (!TestRun) Vows.Triumph(SelectedClassIndex);
             RunMemory.NewInks = Inks.Between(before, Vows.Best(SelectedClassIndex));
             AddSoulCinders(40);
+            Ending.Record(this);
             RunMemory.Keep(this, true);
             SaveProgress();
         }
