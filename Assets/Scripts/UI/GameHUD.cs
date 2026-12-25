@@ -1083,19 +1083,38 @@ namespace CrucibleOfEchoes
                 if (!string.IsNullOrEmpty(_codexSearch) && !m.NameCn.Contains(_codexSearch) && !m.LoreCn.Contains(_codexSearch)) continue;
                 list.Add(m);
             }
-            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(list.Count / 12f));
+            // 前五张是精英的纹章，后面才是一只只的怪
+            var crests = new List<int>();
+            for (int k = 0; k < EliteCrest.Book.Length; k++)
+                if (string.IsNullOrEmpty(_codexSearch) || "精英纹章".Contains(_codexSearch) || EliteCrest.Book[k].Name.Contains(_codexSearch) || EliteCrest.Book[k].Text.Contains(_codexSearch)) crests.Add(k);
+            int total = crests.Count + list.Count;
+            _codexTotalPages = Mathf.Max(1, Mathf.CeilToInt(total / 12f));
             _codexPage = Mathf.Clamp(_codexPage, 0, _codexTotalPages - 1);
-            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {list.Count} 种)";
+            _codexPageLabel.text = $"第 {_codexPage + 1} / {_codexTotalPages} 页 (共 {total} 种)";
 
             int start = _codexPage * 12;
             for (int i = 0; i < 12; i++)
             {
                 var card = _codexCards[i];
                 int idx = start + i;
-                if (idx >= list.Count) { card.Root.SetActive(false); continue; }
+                if (idx >= total) { card.Root.SetActive(false); continue; }
                 card.Root.SetActive(true);
 
-                MonsterDefinition m = list[idx];
+                if (idx < crests.Count)
+                {
+                    int k = crests[idx];
+                    card.IconA.rectTransform.anchoredPosition = Vector2.zero;
+                    card.IconA.rectTransform.sizeDelta = new Vector2(84f, 84f);
+                    card.IconA.sprite = EliteCrest.Face(k);
+                    card.IconB.gameObject.SetActive(false);
+                    card.Title.text = "精英 · " + EliteCrest.Book[k].Name;
+                    card.Title.color = Color.Lerp(EliteCrest.ToneOf(k), Color.white, 0.25f);
+                    card.Meta.text = EliteCrest.Book[k].Look;
+                    card.Lore.text = CrucibleUIBuilder.Fit(card.Lore, EliteCrest.Book[k].Text, 16, 13);
+                    card.ActionBtnGo.SetActive(false);
+                    continue;
+                }
+                MonsterDefinition m = list[idx - crests.Count];
                 card.IconA.rectTransform.anchoredPosition = Vector2.zero;
                 card.IconA.rectTransform.sizeDelta = new Vector2(78f, 78f);
                 card.IconA.sprite = MobRig.Icon(m);

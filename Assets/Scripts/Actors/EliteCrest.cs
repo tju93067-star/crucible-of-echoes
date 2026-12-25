@@ -18,6 +18,18 @@ namespace CrucibleOfEchoes
             new Color(1f, 0.52f, 0.18f), new Color(0.52f, 0.88f, 1f), new Color(1f, 0.88f, 0.36f), new Color(0.72f, 0.48f, 1f), new Color(0.98f, 0.76f, 0.40f)
         };
 
+        /// <summary>图鉴里的五张牌：名字、看什么、怎么打。</summary>
+        public static readonly (string Name, string Look, string Text)[] Book =
+        {
+            ("焰纹", "橙色描边，火苗牌", "走到哪儿烧到哪儿。别追在它身后，绕到侧面打。"),
+            ("霜纹", "冰蓝描边，雪花牌", "裹着一层冰壳，壳在时只吃四分之一的伤。壳一碎，冰片往八面飞，退半步再收尾。"),
+            ("雷纹", "黄色描边，闪电牌", "每隔几秒放一圈电。看见红圈往里收，就准备翻滚。"),
+            ("影纹", "紫色描边，月牙牌", "挨了打就往旁边闪，歇两秒多才能再闪。先轻轻碰它一下，再下重手。"),
+            ("护纹", "金色描边，盾牌，脚下有圈", "圈里的同伴少挨近一半的伤，它自己不受保护。先打它。"),
+        };
+        public static Sprite Face(int i) => ShotArt.Get("crest_" + Keys[i])[0];
+        public static Color ToneOf(int i) => Tones[i];
+
         /// <summary>测试用：指定下一只精英是什么纹。</summary>
         public static Crest? Force;
 
