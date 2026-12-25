@@ -1,0 +1,27 @@
+# Unity 自动生成的内容，打开工程时会重建
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.pidb
+*.booproj
+*.unityproj
+.vs/
+.vscode/
+.idea/
+.gradle/
+sysinfo.txt
+crashlytics-build.properties
+.DS_Store
+Thumbs.db
+.env
